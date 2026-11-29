@@ -1,0 +1,334 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 20:17:06 +0100
+Subject: [PATCH] Async entity tracker
+
+
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index 76596e87945f0b95af8032338a64817a8faed4d0..20a479a61ff6ad3e677a75daca682ddbd0c915dd 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -416,7 +416,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+ 
+         packet.onPacketDispatch(this.getPlayer());
+         if (connected && (InnerUtil.canSendImmediate(this, packet)
+-            || (io.papermc.paper.util.MCUtil.isMainThread() && packet.isReady() && this.pendingActions.isEmpty()
++            || ((io.papermc.paper.util.MCUtil.isMainThread() || com.mineinabyss.cartridge.tracker.AsyncTracker.isWorkerThread()) && packet.isReady() && this.pendingActions.isEmpty() // Cartridge - Async entity tracker
+             && (packet.getExtraPackets() == null || packet.getExtraPackets().isEmpty())))) {
+             this.sendPacket(packet, listener, flush);
+         } else {
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index fd0b9f20fbdd523d51550fd6009b5011e6e7e6e6..c21d155e9e7e9a35c08022e20d8d0de03d5e6689 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1098,6 +1098,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         try {
+             final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = this.trackerEntities;
+             final Entity[] trackerEntitiesRaw = trackerEntities.getRawDataUnchecked();
++            if (com.mineinabyss.cartridge.tracker.AsyncTracker.tick(this.level, trackerEntitiesRaw, trackerEntities.size())) return; // Cartridge - Async entity tracker
+             for (int i = 0, len = trackerEntities.size(); i < len; ++i) {
+                 final Entity entity = trackerEntitiesRaw[i];
+                 final ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)entity).moonrise$getTrackedEntity();
+@@ -1264,6 +1265,10 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         private final int range;
+         private SectionPos lastSectionPos;
+         public final Set<ServerPlayerConnection> seenBy = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(); // Paper - Perf: optimise map impl
++        // Cartridge start - Async entity tracker, the off main answer for the offMainClasses set it was computed with
++        public @Nullable Set<String> cartridge$offMainClasses;
++        public boolean cartridge$offMain;
++        // Cartridge end - Async entity tracker
+ 
+         // Paper start - optimise entity tracker
+         private long lastChunkUpdate = -1L;
+@@ -1307,6 +1312,54 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             }
+         }
+ 
++        // Cartridge start - Async entity tracker
++        public final com.mineinabyss.cartridge.tracker.AsyncTracker.@Nullable Changes cartridge$collectChanges(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.@Nullable TrackedChunk chunk) {
++            com.mineinabyss.cartridge.tracker.AsyncTracker.Changes changes = null;
++            final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> players = chunk == null ? null : chunk.getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE);
++            if (players == null) {
++                this.lastChunkUpdate = -1L;
++                this.lastTrackedChunk = null;
++                for (final ServerPlayerConnection conn : this.seenBy) {
++                    changes = com.mineinabyss.cartridge.tracker.AsyncTracker.Changes.outOfRange(changes, this, conn.getPlayer());
++                }
++                return changes;
++            }
++
++            final long lastChunkUpdate = this.lastChunkUpdate;
++            final long currChunkUpdate = chunk.getUpdateCount();
++            final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk lastTrackedChunk = this.lastTrackedChunk;
++            this.lastChunkUpdate = currChunkUpdate;
++            this.lastTrackedChunk = chunk;
++
++            final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
++            for (int i = 0, len = players.size(); i < len; ++i) {
++                final ServerPlayer player = playersRaw[i];
++                if (player == this.entity) {
++                    continue;
++                }
++                final boolean visible = this.isVisibleTo(player);
++                if (visible != this.seenBy.contains(player.connection)) {
++                    changes = com.mineinabyss.cartridge.tracker.AsyncTracker.Changes.visibilityChanged(changes, this, player, visible);
++                }
++            }
++
++            if (lastChunkUpdate != currChunkUpdate || lastTrackedChunk != chunk) {
++                for (final ServerPlayerConnection conn : this.seenBy) {
++                    final ServerPlayer player = conn.getPlayer();
++                    if (!players.contains(player)) {
++                        changes = com.mineinabyss.cartridge.tracker.AsyncTracker.Changes.outOfRange(changes, this, player);
++                    }
++                }
++            }
++            return changes;
++        }
++
++        public final void cartridge$forgetChunkUpdate() {
++            this.lastChunkUpdate = -1L;
++            this.lastTrackedChunk = null;
++        }
++        // Cartridge end - Async entity tracker
++
+         @Override
+         public final void moonrise$removeNonTickThreadPlayers() {
+             boolean foundToRemove = false;
+@@ -1408,33 +1461,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         public void updatePlayer(final ServerPlayer player) {
+             org.spigotmc.AsyncCatcher.catchOp("player tracker update"); // Spigot
+             if (player != this.entity) {
+-                // Paper start - remove allocation of Vec3 here
+-                // Vec3 deltaToPlayer = player.position().subtract(this.entity.position());
+-                double deltaToPlayerX = player.getX() - this.entity.getX();
+-                double deltaToPlayerZ = player.getZ() - this.entity.getZ();
+-                // Paper end - remove allocation of Vec3 here
+-                int playerViewDistance = ChunkMap.this.getPlayerViewDistance(player);
+-                double visibleRange = Math.min(this.getEffectiveRange(), playerViewDistance * 16);
+-                double distanceSquared = deltaToPlayerX * deltaToPlayerX + deltaToPlayerZ * deltaToPlayerZ; // Paper
+-                double rangeSquared = visibleRange * visibleRange;
+-                // Paper start - Configurable entity tracking range by Y
+-                boolean visibleToPlayer = distanceSquared <= rangeSquared;
+-                if (visibleToPlayer && level.paperConfig().entities.trackingRangeY.enabled) {
+-                    double rangeY = level.paperConfig().entities.trackingRangeY.get(this.entity, -1);
+-                    if (rangeY != -1) {
+-                        double deltaToPlayerY = player.getY() - this.entity.getY();
+-                        visibleToPlayer = deltaToPlayerY * deltaToPlayerY <= rangeY * rangeY;
+-                    }
+-                }
+-                visibleToPlayer = visibleToPlayer
+-                    && this.entity.broadcastToPlayer(player)
+-                    && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x(), this.entity.chunkPosition().z());
+-                // Paper end - Configurable entity tracking range by Y
+-                // CraftBukkit start - respect vanish API
+-                if (visibleToPlayer && !player.getBukkitEntity().canSee(this.entity.getBukkitEntity())) { // Paper - only consider hits
+-                    visibleToPlayer = false;
+-                }
+-                // CraftBukkit end
++                boolean visibleToPlayer = this.isVisibleTo(player); // Cartridge - Async entity tracker
+                 if (visibleToPlayer) {
+                     if (this.seenBy.add(player.connection)) {
+                         // Paper start - entity tracking events
+@@ -1455,6 +1482,39 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             }
+         }
+ 
++        // Cartridge start - Async entity tracker
++        private boolean isVisibleTo(final ServerPlayer player) {
++            // Paper start - remove allocation of Vec3 here
++            // Vec3 deltaToPlayer = player.position().subtract(this.entity.position());
++            double deltaToPlayerX = player.getX() - this.entity.getX();
++            double deltaToPlayerZ = player.getZ() - this.entity.getZ();
++            // Paper end - remove allocation of Vec3 here
++            int playerViewDistance = ChunkMap.this.getPlayerViewDistance(player);
++            double visibleRange = Math.min(this.getEffectiveRange(), playerViewDistance * 16);
++            double distanceSquared = deltaToPlayerX * deltaToPlayerX + deltaToPlayerZ * deltaToPlayerZ; // Paper
++            double rangeSquared = visibleRange * visibleRange;
++            // Paper start - Configurable entity tracking range by Y
++            boolean visibleToPlayer = distanceSquared <= rangeSquared;
++            if (visibleToPlayer && level.paperConfig().entities.trackingRangeY.enabled) {
++                double rangeY = level.paperConfig().entities.trackingRangeY.get(this.entity, -1);
++                if (rangeY != -1) {
++                    double deltaToPlayerY = player.getY() - this.entity.getY();
++                    visibleToPlayer = deltaToPlayerY * deltaToPlayerY <= rangeY * rangeY;
++                }
++            }
++            visibleToPlayer = visibleToPlayer
++                && this.entity.broadcastToPlayer(player)
++                && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x(), this.entity.chunkPosition().z());
++            // Paper end - Configurable entity tracking range by Y
++            // CraftBukkit start - respect vanish API
++            if (visibleToPlayer && !player.getBukkitEntity().canSee(this.entity.getBukkitEntity())) { // Paper - only consider hits
++                visibleToPlayer = false;
++            }
++            // CraftBukkit end
++            return visibleToPlayer;
++        }
++        // Cartridge end - Async entity tracker
++
+         private int scaledRange(final int range) {
+             return ChunkMap.this.level.getServer().getScaledTrackingDistance(range);
+         }
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index e46f95b19da1c14f240ec6697f22b5e220e0a835..470419f2692b33bb91d7e06265ee3133fb78513a 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -110,12 +110,22 @@ public class ServerEntity {
+     // Paper end - fix desync when a player is added to the tracker
+ 
+     public void sendChanges() {
++        // Cartridge start - Async entity tracker
++        this.sendChanges(false);
++    }
++
++    /**
++     * When deferring, the caller has already run updateDataBeforeSync on the main thread and must run the returned AsyncTracker.DEFER_* work there afterwards
++     */
++    public int sendChanges(final boolean deferMainThreadWork) {
++        int deferred = 0;
++        // Cartridge end - Async entity tracker
+         // Paper start - optimise collisions
+         if (((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)this.entity).moonrise$isHardColliding()) {
+             this.teleportDelay = 9999;
+         }
+         // Paper end - optimise collisions
+-        this.entity.updateDataBeforeSync();
++        if (!deferMainThreadWork) this.entity.updateDataBeforeSync(); // Cartridge - Async entity tracker
+         List<Entity> passengers = this.entity.getPassengers();
+         if (!passengers.equals(this.lastPassengers)) {
+             this.synchronizer.sendToTrackingPlayers(new ClientboundSetPassengersPacket(this.entity));
+@@ -130,18 +140,13 @@ public class ServerEntity {
+         if (!this.trackedPlayers.isEmpty() && this.entity instanceof ItemFrame frame /*&& this.tickCount % 10 == 0*/) { // CraftBukkit - moved tickCount below // Paper - Perf: Only tick item frames if players can see it
+             ItemStack itemStack = frame.getItem();
+             if (this.level.paperConfig().maps.itemFrameCursorUpdateInterval > 0 && this.tickCount % this.level.paperConfig().maps.itemFrameCursorUpdateInterval == 0 && itemStack.getItem() instanceof MapItem) { // CraftBukkit - Moved this.tickCounter % 10 logic here so item frames do not enter the other blocks // Paper - Make item frame map cursor update interval configurable
+-                MapId id = frame.cachedMapId; // Paper - Perf: Cache map ids on item frames
+-                MapItemSavedData data = MapItem.getSavedData(id, this.level);
+-                if (data != null) {
+-                    for (final net.minecraft.server.network.ServerPlayerConnection connection : this.trackedPlayers) { // Paper
+-                        final ServerPlayer player = connection.getPlayer(); // Paper
+-                        data.tickCarriedBy(player, itemStack, frame);
+-                        Packet<?> packet = data.getUpdatePacket(id, player);
+-                        if (packet != null) {
+-                            player.connection.send(packet);
+-                        }
+-                    }
++                // Cartridge start - Async entity tracker
++                if (deferMainThreadWork) {
++                    deferred |= com.mineinabyss.cartridge.tracker.AsyncTracker.DEFER_ITEM_FRAME_MAP;
++                } else {
++                    this.tickItemFrameMap();
+                 }
++                // Cartridge end - Async entity tracker
+             }
+ 
+             this.sendDirtyEntityData();
+@@ -240,7 +245,46 @@ public class ServerEntity {
+         }
+ 
+         this.tickCount++;
++        // Cartridge start - Async entity tracker
+         if (this.entity.syncVelocity) {
++            if (deferMainThreadWork && this.entity instanceof ServerPlayer) {
++                deferred |= com.mineinabyss.cartridge.tracker.AsyncTracker.DEFER_PLAYER_VELOCITY;
++            } else {
++                this.sendVelocityChanges();
++            }
++        }
++        if (this.cartridge$attributesDeferred) {
++            this.cartridge$attributesDeferred = false;
++            deferred |= com.mineinabyss.cartridge.tracker.AsyncTracker.DEFER_ATTRIBUTES;
++        }
++        return deferred;
++    }
++
++    public void tickItemFrameMap() {
++        if (!(this.entity instanceof ItemFrame frame)) {
++            return;
++        }
++        ItemStack itemStack = frame.getItem();
++        if (!(itemStack.getItem() instanceof MapItem)) {
++            return;
++        }
++        MapId id = frame.cachedMapId; // Paper - Perf: Cache map ids on item frames
++        MapItemSavedData data = MapItem.getSavedData(id, this.level);
++        if (data != null) {
++            for (final net.minecraft.server.network.ServerPlayerConnection connection : this.trackedPlayers) { // Paper
++                final ServerPlayer player = connection.getPlayer(); // Paper
++                data.tickCarriedBy(player, itemStack, frame);
++                Packet<?> packet = data.getUpdatePacket(id, player);
++                if (packet != null) {
++                    player.connection.send(packet);
++                }
++            }
++        }
++    }
++
++    public void sendVelocityChanges() {
++        if (this.entity.syncVelocity) {
++            // Cartridge end - Async entity tracker
+             // CraftBukkit start - Create PlayerVelocity event
+             boolean cancelled = false;
+ 
+@@ -437,6 +481,20 @@ public class ServerEntity {
+             this.synchronizer.sendToTrackingPlayersAndSelf(new ClientboundSetEntityDataPacket(this.entity.getId(), packedValues));
+         }
+ 
++        // Cartridge start - Async entity tracker, attribute sets are written from the main thread, so workers leave them to it
++        if (com.mineinabyss.cartridge.tracker.AsyncTracker.isWorkerThread()) {
++            if (this.entity instanceof LivingEntity livingEntity && !livingEntity.getAttributes().getAttributesToSync().isEmpty()) {
++                this.cartridge$attributesDeferred = true;
++            }
++            return;
++        }
++        this.cartridge$sendDirtyAttributes();
++    }
++
++    private boolean cartridge$attributesDeferred;
++
++    public void cartridge$sendDirtyAttributes() {
++        // Cartridge end - Async entity tracker
+         if (this.entity instanceof LivingEntity livingEntity) {
+             Set<AttributeInstance> attributes = livingEntity.getAttributes().getAttributesToSync();
+             if (!attributes.isEmpty()) {
+diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+index 5dbb2849f32ac3418f8fdf76c04022d7e9dc165b..b38e84460a5ddb9a6b98872242527e4200dd3481 100644
+--- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+@@ -316,7 +316,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+             this.close();
+         }
+ 
+-        boolean flush = !this.suspendFlushingOnServerThread || !this.server.isSameThread();
++        boolean flush = !this.suspendFlushingOnServerThread || !(this.server.isSameThread() || com.mineinabyss.cartridge.tracker.AsyncTracker.isWorkerThread()); // Cartridge - Async entity tracker
+ 
+         try {
+             this.connection.send(packet, listener, flush);
+diff --git a/net/minecraft/world/entity/ai/attributes/AttributeMap.java b/net/minecraft/world/entity/ai/attributes/AttributeMap.java
+index 68bad6752bd313ca3ebde7fd4e3b2c46c5dee3ef..bfdf84f4eff681cd5ac09aeae5a06b63c2faf22c 100644
+--- a/net/minecraft/world/entity/ai/attributes/AttributeMap.java
++++ b/net/minecraft/world/entity/ai/attributes/AttributeMap.java
+@@ -23,7 +23,23 @@ public class AttributeMap {
+         this.supplier = supplier;
+     }
+ 
++    // Cartridge start - Keep the dirty sets on the main thread, LivingEntity.refreshDirtyAttributes iterates them while ticking
++    private static final java.util.concurrent.atomic.AtomicBoolean CARTRIDGE_OFF_THREAD_LOGGED = new java.util.concurrent.atomic.AtomicBoolean();
++
+     private void onAttributeModified(final AttributeInstance attributeInstance) {
++        net.minecraft.server.MinecraftServer server = net.minecraft.server.MinecraftServer.getServer();
++        if (server != null && server.isRunning() && !server.isSameThread()) {
++            if (CARTRIDGE_OFF_THREAD_LOGGED.compareAndSet(false, true)) {
++                com.mojang.logging.LogUtils.getLogger().warn("Attribute {} modified off the main thread, deferring its dirty mark", attributeInstance.getAttribute().getRegisteredName(), new Throwable());
++            }
++            server.execute(() -> this.cartridge$markDirty(attributeInstance));
++            return;
++        }
++        this.cartridge$markDirty(attributeInstance);
++    }
++
++    private void cartridge$markDirty(final AttributeInstance attributeInstance) {
++        // Cartridge end - Keep the dirty sets on the main thread
+         this.attributesToUpdate.add(attributeInstance);
+         if (attributeInstance.getAttribute().value().isClientSyncable()) {
+             this.attributesToSync.add(attributeInstance);

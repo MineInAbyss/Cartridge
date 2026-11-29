@@ -151,8 +151,10 @@ public final class CartridgeGlobalConfig {
         public final boolean skipIdleFrostChecks;
         public final boolean pushCandidateLists;
         public final List<String> neverPushableClasses;
+        public final AsyncEntityTracker asyncEntityTracker;
 
         private Performance(final @Nullable ConfigurationSection section) {
+            this.asyncEntityTracker = new AsyncEntityTracker(section == null ? null : section.getConfigurationSection("asyncEntityTracker"));
             this.optimizeRandomTick = section != null && section.getBoolean("optimizeRandomTick", false);
             this.optimizeMobDespawn = section != null && section.getBoolean("optimizeMobDespawn", false);
             this.ticketExpiryInterval = section == null ? 1 : Math.max(1, section.getInt("ticketExpiryInterval", 1));
@@ -247,6 +249,50 @@ public final class CartridgeGlobalConfig {
             section.setComments("pushCandidateLists", List.of("Entity pushing only looks at entities whose class can be pushable, so items, XP orbs, displays and other entities that never push are left out of the scan, with the same result"));
             section.set("neverPushableClasses", this.neverPushableClasses);
             section.setComments("neverPushableClasses", List.of("Plugin entity classes, by exact class name, that are never pushable although they override isPushable, such as com.ticxo.modelengine.v26_3.entity.hitbox.HitboxEntityImpl", "Read at startup only, a change needs a restart"));
+            this.asyncEntityTracker.write(section.createSection("asyncEntityTracker"));
+            section.setComments("asyncEntityTracker", List.of(
+                "Splits entity tracking and movement packet work across worker threads",
+                "Entities with plugin-replaced trackers or plugin-defined entity classes stay on the main thread"
+            ));
+        }
+    }
+
+    public static final class AsyncEntityTracker {
+        public final boolean enabled;
+        public final int threads;
+        public final int minEntities;
+        public final boolean mainThreadWorks;
+        public final boolean staggerVisibility;
+        public final Set<String> offMainClasses;
+
+        private AsyncEntityTracker(final @Nullable ConfigurationSection section) {
+            this.enabled = section != null && section.getBoolean("enabled", false);
+            this.threads = section == null ? 0 : Math.max(0, section.getInt("threads", 0));
+            this.minEntities = section == null ? 64 : Math.max(0, section.getInt("minEntities", 64));
+            this.mainThreadWorks = section != null && section.getBoolean("mainThreadWorks", false);
+            this.staggerVisibility = section != null && section.getBoolean("staggerVisibility", false);
+            this.offMainClasses = section == null ? Set.of() : Set.copyOf(section.getStringList("offMainClasses"));
+        }
+
+        // availableProcessors follows the calling thread's CPU affinity, so it is read once before anything can pin the main thread
+        private static final int AUTO_THREADS = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+
+        public int resolvedThreads() {
+            return this.threads > 0 ? this.threads : AUTO_THREADS;
+        }
+
+        private void write(final ConfigurationSection section) {
+            section.set("enabled", this.enabled);
+            section.set("threads", this.threads);
+            section.setComments("threads", List.of("Worker thread count, 0 picks half the cores available at startup, capped at 4"));
+            section.set("minEntities", this.minEntities);
+            section.setComments("minEntities", List.of("Worlds with fewer tracked entities than this are tracked on the main thread"));
+            section.set("mainThreadWorks", this.mainThreadWorks);
+            section.setComments("mainThreadWorks", List.of("The main thread takes entity batches alongside the workers instead of waiting for them", "Entities it takes send their attribute changes right away instead of after the pass"));
+            section.set("staggerVisibility", this.staggerVisibility);
+            section.setComments("staggerVisibility", List.of("Each entity checks which players can see it every second tick, half of the entities per tick, instead of every tick", "An entity can appear or disappear one tick late at the edge of its tracking range or after its chunk is sent", "New entities and entities whose chunk gained or lost a nearby player are still checked at once, and movement and data packets are sent every tick"));
+            section.set("offMainClasses", List.copyOf(this.offMainClasses));
+            section.setComments("offMainClasses", List.of("Plugin entity classes, by exact class name, that are tracked on the workers like vanilla ones", "Only list classes whose overrides of vanilla entity methods are safe to call from another thread, such as ModelEngine's HitboxEntityImpl"));
         }
     }
 

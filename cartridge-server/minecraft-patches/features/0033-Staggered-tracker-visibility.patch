@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Tue, 10 Nov 2026 14:36:49 +0100
+Subject: [PATCH] Staggered tracker visibility
+
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index c21d155e9e7e9a35c08022e20d8d0de03d5e6689..bba0725b284d27b547d7ec0d694cec24efc58cde 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1313,7 +1313,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         }
+ 
+         // Cartridge start - Async entity tracker
+-        public final com.mineinabyss.cartridge.tracker.AsyncTracker.@Nullable Changes cartridge$collectChanges(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.@Nullable TrackedChunk chunk) {
++        public final com.mineinabyss.cartridge.tracker.AsyncTracker.@Nullable Changes cartridge$collectChanges(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.@Nullable TrackedChunk chunk, final boolean checkVisibility) {
+             com.mineinabyss.cartridge.tracker.AsyncTracker.Changes changes = null;
+             final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> players = chunk == null ? null : chunk.getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE);
+             if (players == null) {
+@@ -1328,6 +1328,10 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             final long lastChunkUpdate = this.lastChunkUpdate;
+             final long currChunkUpdate = chunk.getUpdateCount();
+             final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk lastTrackedChunk = this.lastTrackedChunk;
++            // A new tracker, a changed chunk or a changed player list is never skipped, so spawns, joins and teleports are checked at once
++            if (!checkVisibility && lastChunkUpdate == currChunkUpdate && lastTrackedChunk == chunk) {
++                return null;
++            }
+             this.lastChunkUpdate = currChunkUpdate;
+             this.lastTrackedChunk = chunk;
+ 
