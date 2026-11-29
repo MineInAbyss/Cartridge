@@ -127,30 +127,43 @@ public final class CartridgeGlobalConfig {
         public final boolean optimizeMobDespawn;
         public final int ticketExpiryInterval;
         public final boolean inactiveDistantOrbs;
+        public final boolean cacheFluidCheckChunk;
+        public final boolean skipInsideBlockChecksWithoutEffects;
         public final boolean nearbyPlayerLookup;
         public final boolean nearbyPlayerBroadcast;
         public final List<String> noRandomTickBlocks;
         public final boolean fastActivationRange;
         public final boolean skipUnusedSpawnState;
         public final boolean cacheDespawnDistance;
+        public final boolean sectionCellMasks;
         public final boolean inactiveIdleMobs;
+        public final boolean cacheDryFluidChecks;
+        public final boolean skipInertWaterAndTripwireCells;
 
         private Performance(final @Nullable ConfigurationSection section) {
             this.optimizeRandomTick = section != null && section.getBoolean("optimizeRandomTick", false);
             this.optimizeMobDespawn = section != null && section.getBoolean("optimizeMobDespawn", false);
             this.ticketExpiryInterval = section == null ? 1 : Math.max(1, section.getInt("ticketExpiryInterval", 1));
             this.inactiveDistantOrbs = section != null && section.getBoolean("inactiveDistantOrbs", false);
+            this.cacheFluidCheckChunk = section != null && section.getBoolean("cacheFluidCheckChunk", false);
+            this.skipInsideBlockChecksWithoutEffects = section != null && section.getBoolean("skipInsideBlockChecksWithoutEffects", false);
             this.nearbyPlayerLookup = section != null && section.getBoolean("nearbyPlayerLookup", false);
             this.nearbyPlayerBroadcast = section != null && section.getBoolean("nearbyPlayerBroadcast", false);
             this.noRandomTickBlocks = section == null ? List.of() : List.copyOf(section.getStringList("noRandomTickBlocks"));
             this.fastActivationRange = section != null && section.getBoolean("fastActivationRange", false);
             this.skipUnusedSpawnState = section != null && section.getBoolean("skipUnusedSpawnState", false);
             this.cacheDespawnDistance = section != null && section.getBoolean("cacheDespawnDistance", false);
+            this.sectionCellMasks = section != null && section.getBoolean("sectionCellMasks", false);
             this.inactiveIdleMobs = section != null && section.getBoolean("inactiveIdleMobs", false);
+            this.cacheDryFluidChecks = section != null && section.getBoolean("cacheDryFluidChecks", false);
+            this.skipInertWaterAndTripwireCells = section != null && section.getBoolean("skipInertWaterAndTripwireCells", false);
         }
 
         private void warnMissingDependencies() {
             warnIfMissing(this.cacheDespawnDistance, "cacheDespawnDistance", this.optimizeMobDespawn, "optimizeMobDespawn");
+            warnIfMissing(this.sectionCellMasks, "sectionCellMasks", this.cacheFluidCheckChunk || this.skipInsideBlockChecksWithoutEffects, "cacheFluidCheckChunk or skipInsideBlockChecksWithoutEffects");
+            warnIfMissing(this.cacheDryFluidChecks, "cacheDryFluidChecks", this.cacheFluidCheckChunk && this.sectionCellMasks, "cacheFluidCheckChunk and performance.sectionCellMasks");
+            warnIfMissing(this.skipInertWaterAndTripwireCells, "skipInertWaterAndTripwireCells", this.skipInsideBlockChecksWithoutEffects && this.sectionCellMasks, "skipInsideBlockChecksWithoutEffects and performance.sectionCellMasks");
         }
 
         private static void warnIfMissing(final boolean enabled, final String key, final boolean dependency, final String dependencyKey) {
@@ -168,6 +181,10 @@ public final class CartridgeGlobalConfig {
             section.setComments("ticketExpiryInterval", List.of("Timed chunk tickets are counted down every this many ticks instead of every tick", "A timed ticket then lasts up to twice this many ticks minus two longer, never shorter"));
             section.set("inactiveDistantOrbs", this.inactiveDistantOrbs);
             section.setComments("inactiveDistantOrbs", List.of("XP orbs that follow no player go inactive outside the misc activation range like other entities, and still age and despawn on time", "They stop drifting and merging until a player comes near, keep misc activation range at 8 or more so orbs a player could attract stay active"));
+            section.set("cacheFluidCheckChunk", this.cacheFluidCheckChunk);
+            section.setComments("cacheFluidCheckChunk", List.of("Entity fluid checks reuse the chunk they looked at last instead of looking it up every tick"));
+            section.set("skipInsideBlockChecksWithoutEffects", this.skipInsideBlockChecksWithoutEffects);
+            section.setComments("skipInsideBlockChecksWithoutEffects", List.of("Entity inside block checks are skipped when every chunk section they could touch holds no fluid and no block that reacts to entities inside it", "Players only skip while each of their enter_block advancement criteria names blocks that always stop the skip"));
             section.set("nearbyPlayerLookup", this.nearbyPlayerLookup);
             section.setComments("nearbyPlayerLookup", List.of("Nearest player lookups with a range of up to 144 blocks only look at players tracked in nearby chunks instead of every player in the world", "When two players are at exactly the same distance a different one of them can be picked"));
             section.set("nearbyPlayerBroadcast", this.nearbyPlayerBroadcast);
@@ -180,8 +197,14 @@ public final class CartridgeGlobalConfig {
             section.setComments("skipUnusedSpawnState", List.of("Vanilla mob counting for natural spawning is skipped on ticks where natural spawning cannot run, the mobcaps command then shows no counts for that world"));
             section.set("cacheDespawnDistance", this.cacheDespawnDistance);
             section.setComments("cacheDespawnDistance", List.of("Needs optimizeMobDespawn", "Despawn checks skip the nearest player lookup while the mob and every player have moved too little since the last lookup to cross a despawn range", "Despawns, the despawn roll and the no action timer stay the same"));
+            section.set("sectionCellMasks", this.sectionCellMasks);
+            section.setComments("sectionCellMasks", List.of("Needs cacheFluidCheckChunk or skipInsideBlockChecksWithoutEffects, and speeds up whichever of them is on", "Entity fluid checks and skipInsideBlockChecksWithoutEffects look at which 4x4x4 block cells of a chunk section hold fluid or blocks with inside effects instead of the whole section, with the same result"));
             section.set("inactiveIdleMobs", this.inactiveIdleMobs);
             section.setComments("inactiveIdleMobs", List.of("Mobs that hover or fly and mobs walking on the ground can go inactive outside their activation range, where vanilla keeps them active for not being on the ground or for moving", "Effects that are infinite, last over 20 minutes or are Invisibility no longer keep a mob active"));
+            section.set("cacheDryFluidChecks", this.cacheDryFluidChecks);
+            section.setComments("cacheDryFluidChecks", List.of("Needs cacheFluidCheckChunk and sectionCellMasks", "An entity whose last fluid check found no fluid skips the chunk lookups while it stays in the same chunk section and no fluid block in that section changed", "A plugin that replaces section objects or writes palette storage directly is seen up to 20 ticks late"));
+            section.set("skipInertWaterAndTripwireCells", this.skipInertWaterAndTripwireCells);
+            section.setComments("skipInertWaterAndTripwireCells", List.of("Needs skipInsideBlockChecksWithoutEffects and sectionCellMasks", "Non player entities that are not burning also skip the inside block check next to water, whose only effect is putting out fire, and next to tripwire while tripwire updates are disabled and no tripwire state fires EntityInsideBlockEvent, with the same result", "Entity classes that override collidedWithFluid or the fire tick methods keep the full check near water"));
         }
     }
 

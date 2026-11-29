@@ -1,0 +1,216 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 12:20:12 +0100
+Subject: [PATCH] Entity fluid checks
+
+
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index c5310a67c6cc1a73d68a4e3b891e95795a95afe3..b633add19c9d4aee07157c6946b0cc88e9b9255a 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -86,11 +86,18 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+     @Override
+     public final void moonrise$setFullChunk(final int chunkX, final int chunkZ, final LevelChunk chunk) {
+         final long key = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(chunkX, chunkZ);
++        // Cartridge start - Cache fluid check chunk
++        final LevelChunk previous;
+         if (chunk == null) {
+-            this.fullChunks.remove(key);
++            previous = this.fullChunks.remove(key);
+         } else {
+-            this.fullChunks.put(key, chunk);
++            previous = this.fullChunks.put(key, chunk);
++            chunk.cartridge$inFullChunkMap = true;
+         }
++        if (previous != null && previous != chunk) {
++            previous.cartridge$inFullChunkMap = false;
++        }
++        // Cartridge end - Cache fluid check chunk
+     }
+ 
+     @Override
+diff --git a/net/minecraft/world/entity/EntityFluidInteraction.java b/net/minecraft/world/entity/EntityFluidInteraction.java
+index ed6aa849a7ba718f673026c74a454f993f791ee5..2308a3c8a76d5dfe41bd74b99cefae02f44c5dad 100644
+--- a/net/minecraft/world/entity/EntityFluidInteraction.java
++++ b/net/minecraft/world/entity/EntityFluidInteraction.java
+@@ -27,6 +27,18 @@ import org.jspecify.annotations.Nullable;
+ public class EntityFluidInteraction {
+     private final List<EntityFluidInteraction.Tracker> fluidTrackers = new ArrayList<>();
+     private final Reference2ObjectMap<TagKey<Fluid>, EntityFluidInteraction.CurrentAccumulator> currentAccumulators = new Reference2ObjectArrayMap<>();
++    private net.minecraft.world.level.chunk.@Nullable LevelChunk lastChunk; // Cartridge - Cache fluid check chunk
++    // Cartridge start - Cache dry fluid checks
++    // The section's fluid cells as they were when its stamp was read, valid until the stamp changes
++    private @Nullable LevelChunkSection cartridge$drySection;
++    private @Nullable Level cartridge$dryLevel;
++    private int cartridge$dryStamp;
++    private long cartridge$dryCells;
++    private int cartridge$dryX;
++    private int cartridge$dryY;
++    private int cartridge$dryZ;
++    private int cartridge$dryTick;
++    // Cartridge end - Cache dry fluid checks
+ 
+     public EntityFluidInteraction(final Set<TagKey<Fluid>> fluidsWithCurrent) {
+         for (TagKey<Fluid> fluid : fluidsWithCurrent) {
+@@ -48,9 +60,22 @@ public class EntityFluidInteraction {
+         int x1 = Mth.ceil(box.maxX) - 1;
+         int y1 = Mth.ceil(box.maxY) - 1;
+         int z1 = Mth.ceil(box.maxZ) - 1;
+-        if (!hasFluidAndLoaded(entity.level(), x0 - 1, y0, z0 - 1, x1 + 1, y1, z1 + 1)) {
++        // Cartridge start - Cache dry fluid checks
++        final com.mineinabyss.cartridge.config.CartridgeGlobalConfig.Performance performance = com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance;
++        final boolean dryCache = performance.cacheDryFluidChecks && performance.cacheFluidCheckChunk && performance.sectionCellMasks;
++        if (dryCache && this.cartridge$isCachedDry(entity, x0, y0, z0, x1, y1, z1)) {
+             return false;
+         }
++        // Cartridge end - Cache dry fluid checks
++        if (!(performance.cacheFluidCheckChunk // Cartridge - Cache fluid check chunk
++            ? this.hasFluidAndLoadedCached(entity.level(), x0 - 1, y0, z0 - 1, x1 + 1, y1, z1 + 1, x0, z0, x1, z1, dryCache ? entity : null) // Cartridge - Cache dry fluid checks
++            : hasFluidAndLoaded(entity.level(), x0 - 1, y0, z0 - 1, x1 + 1, y1, z1 + 1))) {
++            return false;
++        }
++        // Cartridge start - Cache dry fluid checks
++        this.cartridge$drySection = null;
++        this.cartridge$dryLevel = null;
++        // Cartridge end - Cache dry fluid checks
+ 
+         double entityY = entity.getBoundingBox().minY;
+         int eyeBlockX = entity.getBlockX();
+@@ -141,6 +166,97 @@ public class EntityFluidInteraction {
+         return hasFluid;
+     }
+ 
++    // Cartridge start - Cache fluid check chunk
++    // The fluid loop only reads x0 to x1 and z0 to z1, the wider range only decides whether every chunk around is loaded
++    private boolean hasFluidAndLoadedCached(final Level level, final int x0, final int y0, final int z0, final int x1, final int y1, final int z1, final int innerX0, final int innerZ0, final int innerX1, final int innerZ1, final @Nullable Entity dryEntity) { // Cartridge - Cache dry fluid checks
++        final boolean cells = com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.sectionCellMasks; // Cartridge - Section cell masks
++        LevelChunkSection innerSection = null; // Cartridge - Cache dry fluid checks
++        int sectionX0 = SectionPos.blockToSectionCoord(x0);
++        int sectionY0 = SectionPos.blockToSectionCoord(y0);
++        int sectionZ0 = SectionPos.blockToSectionCoord(z0);
++        int sectionX1 = SectionPos.blockToSectionCoord(x1);
++        int sectionY1 = SectionPos.blockToSectionCoord(y1);
++        int sectionZ1 = SectionPos.blockToSectionCoord(z1);
++        boolean hasFluid = false;
++
++        for (int chunkZ = sectionZ0; chunkZ <= sectionZ1; chunkZ++) {
++            for (int chunkX = sectionX0; chunkX <= sectionX1; chunkX++) {
++                final net.minecraft.world.level.chunk.LevelChunk last = this.lastChunk;
++                ChunkAccess chunk;
++                // The flag mirrors membership in ServerChunkCache.fullChunks, which is what getChunk(FULL, false) reads
++                if (last != null && last.locX == chunkX && last.locZ == chunkZ && last.cartridge$inFullChunkMap && last.getLevel() == level) {
++                    chunk = last;
++                } else {
++                    chunk = level.getChunk(chunkX, chunkZ, ChunkStatus.FULL, false);
++                    if (chunk == null) {
++                        return false;
++                    }
++                    if (chunk instanceof net.minecraft.world.level.chunk.LevelChunk levelChunk) {
++                        this.lastChunk = levelChunk;
++                    }
++                }
++
++                LevelChunkSection[] sections = chunk.getSections();
++
++                for (int sectionY = sectionY0; sectionY <= sectionY1; sectionY++) {
++                    int sectionIndex = chunk.getSectionIndexFromSectionY(sectionY);
++                    if (sectionIndex >= 0 && sectionIndex < sections.length) {
++                        // Cartridge start - Section cell masks
++                        if (cells) {
++                            if (chunkX == innerX0 >> 4 && chunkZ == innerZ0 >> 4 && sectionY == y0 >> 4) innerSection = sections[sectionIndex]; // Cartridge - Cache dry fluid checks
++                            if (!hasFluid) {
++                                final int baseX = chunkX << 4, baseY = sectionY << 4, baseZ = chunkZ << 4;
++                                hasFluid = (sections[sectionIndex].cartridge$fluidCellMask() & com.mineinabyss.cartridge.perf.SectionCells.rangeMask(
++                                    innerX0 - baseX, y0 - baseY, innerZ0 - baseZ, innerX1 - baseX, y1 - baseY, innerZ1 - baseZ)) != 0L;
++                            }
++                            continue;
++                        }
++                        // Cartridge end - Section cell masks
++                        hasFluid |= sections[sectionIndex].hasFluid();
++                    }
++                }
++            }
++        }
++
++        // Cartridge start - Cache dry fluid checks
++        if (!hasFluid && dryEntity != null && innerSection != null && cells
++            && innerX0 >> 4 == innerX1 >> 4 && y0 >> 4 == y1 >> 4 && innerZ0 >> 4 == innerZ1 >> 4) {
++            this.cartridge$drySection = innerSection;
++            this.cartridge$dryLevel = level;
++            this.cartridge$dryStamp = innerSection.cartridge$fluidStamp;
++            this.cartridge$dryCells = innerSection.cartridge$fluidCellMask();
++            this.cartridge$dryX = innerX0 >> 4;
++            this.cartridge$dryY = y0 >> 4;
++            this.cartridge$dryZ = innerZ0 >> 4;
++            this.cartridge$dryTick = dryEntity.tickCount;
++        }
++        // Cartridge end - Cache dry fluid checks
++        return hasFluid;
++    }
++    // Cartridge end - Cache fluid check chunk
++
++    // Cartridge start - Cache dry fluid checks
++    // Without fluid in the box the answer is false whether or not the chunks around are loaded, so only the box's own section matters
++    // Plugins that swap section objects or write palette storage directly are not seen until the entity moves to another section or the answer is 20 ticks old
++    private boolean cartridge$isCachedDry(final Entity entity, final int x0, final int y0, final int z0, final int x1, final int y1, final int z1) {
++        final LevelChunkSection section = this.cartridge$drySection;
++        if (section == null) {
++            return false;
++        }
++        final int sectionX = x0 >> 4, sectionY = y0 >> 4, sectionZ = z0 >> 4;
++        if (sectionX != this.cartridge$dryX || sectionY != this.cartridge$dryY || sectionZ != this.cartridge$dryZ
++            || x1 >> 4 != sectionX || y1 >> 4 != sectionY || z1 >> 4 != sectionZ) {
++            return false;
++        }
++        final int age = entity.tickCount - this.cartridge$dryTick;
++        if (age < 0 || age >= 20 || entity.level() != this.cartridge$dryLevel || section.cartridge$fluidStamp != this.cartridge$dryStamp) {
++            return false;
++        }
++        final int baseX = sectionX << 4, baseY = sectionY << 4, baseZ = sectionZ << 4;
++        return (this.cartridge$dryCells & com.mineinabyss.cartridge.perf.SectionCells.rangeMask(x0 - baseX, y0 - baseY, z0 - baseZ, x1 - baseX, y1 - baseY, z1 - baseZ)) == 0L;
++    }
++    // Cartridge end - Cache dry fluid checks
++
+     private EntityFluidInteraction.Tracker getOrCreateTrackerFor(final Holder<Fluid> fluidType) {
+         for (EntityFluidInteraction.Tracker tracker : this.fluidTrackers) {
+             if (tracker.fluidType.equals(fluidType)) {
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index 8a7f2cf45608591ef93140ed2b69b1bb42956ec1..3d90c9c47768a3545b5ac3df9ff15b1e0f313811 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -86,6 +86,7 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+     };
+     private final Map<BlockPos, LevelChunk.RebindableTickingBlockEntityWrapper> tickersInLevel = Maps.newHashMap();
+     private boolean loaded;
++    public boolean cartridge$inFullChunkMap; // Cartridge - Cache fluid check chunk
+     private final ServerLevel level; // CraftBukkit - type
+     private @Nullable Supplier<FullChunkStatus> fullStatus;
+     private LevelChunk.@Nullable PostLoadProcessor postLoad;
+diff --git a/net/minecraft/world/level/chunk/LevelChunkSection.java b/net/minecraft/world/level/chunk/LevelChunkSection.java
+index 8c51f24c89922502869ac69a49d2a29eb043a138..9b5819b93aae0299710f35167efc1d9e336571a0 100644
+--- a/net/minecraft/world/level/chunk/LevelChunkSection.java
++++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
+@@ -22,6 +22,7 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+     private com.mineinabyss.cartridge.perf.@org.jspecify.annotations.Nullable SectionCells cartridge$waterCells;
+     private com.mineinabyss.cartridge.perf.@org.jspecify.annotations.Nullable SectionCells cartridge$tripwireCells;
+     // Cartridge end - Section cell masks
++    public int cartridge$fluidStamp; // Cartridge - Cache dry fluid checks, changes whenever the fluid cells can change
+     private final PalettedContainer<BlockState> states;
+     private PalettedContainer<Holder<Biome>> biomes; // CraftBukkit - read/write
+ 
+@@ -190,6 +191,7 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+             this.cartridge$countCell(state, cell, true);
+         }
+         // Cartridge end - Section cell masks
++        if (previous != state && (!previous.getFluidState().isEmpty() || !state.getFluidState().isEmpty())) this.cartridge$fluidStamp++; // Cartridge - Cache dry fluid checks
+ 
+         return previous;
+     }
+@@ -317,6 +319,7 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+         this.cartridge$waterCells = null;
+         this.cartridge$tripwireCells = null;
+         // Cartridge end - Section cell masks
++        this.cartridge$fluidStamp++; // Cartridge - Cache dry fluid checks
+         this.specialCollidingBlocks = (short)0;
+         this.tickingBlocks.clear();
+ 

@@ -5,10 +5,10 @@ Subject: [PATCH] Tripwire inside event states
 
 
 diff --git a/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java b/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
-index 014f8488af19ba4c95365d6867784e76406c9165..d68fde4f77a0432a2b36360ed12aa9ba276f83ed 100644
+index 014f8488af19ba4c95365d6867784e76406c9165..c6e45009a3e6b00d4b16b6dff553d4a2f4d5602a 100644
 --- a/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
 +++ b/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
-@@ -349,8 +349,37 @@ public class GlobalConfiguration extends ConfigurationPart {
+@@ -349,8 +349,41 @@ public class GlobalConfiguration extends ConfigurationPart {
      public class BlockUpdates extends ConfigurationPart {
          public boolean disableNoteblockUpdates = false;
          public boolean disableTripwireUpdates = false;
@@ -41,6 +41,10 @@ index 014f8488af19ba4c95365d6867784e76406c9165..d68fde4f77a0432a2b36360ed12aa9ba
 +                }
 +            }
 +            return false;
++        }
++
++        public boolean cartridge$noTripwireInsideEventStates() {
++            return this.tripwireInsideEventMatchers.isEmpty();
 +        }
 +        // Cartridge end - tripwire states that fire EntityInsideBlockEvent
      }

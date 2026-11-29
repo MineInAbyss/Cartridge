@@ -1,0 +1,294 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 12:20:12 +0100
+Subject: [PATCH] Section block effect counts
+
+
+diff --git a/net/minecraft/util/BitStorage.java b/net/minecraft/util/BitStorage.java
+index a8205af32cf1f19670b8aa140727528eafb0e940..0c92c0c9714955ed726914e77d9494439be19911 100644
+--- a/net/minecraft/util/BitStorage.java
++++ b/net/minecraft/util/BitStorage.java
+@@ -43,7 +43,7 @@ public interface BitStorage extends ca.spottedleaf.moonrise.patches.block_counti
+             } else {
+                 final net.minecraft.world.level.block.state.BlockState state = palette.valueFor(paletteIdx);
+                 final it.unimi.dsi.fastutil.shorts.ShortArrayList coords;
+-                if (state.isRandomlyTicking()) {
++                if (state.isRandomlyTicking() || state.cartridge$countedInCells()) { // Cartridge - Section cell masks
+                     coords = new it.unimi.dsi.fastutil.shorts.ShortArrayList(64);
+                     coords.add((short)index);
+                 } else {
+diff --git a/net/minecraft/util/SimpleBitStorage.java b/net/minecraft/util/SimpleBitStorage.java
+index bc48900cc4aa557852a9279649aac4e336f32007..686a9e4b3c3995a56f26829d821da9b4a554a782 100644
+--- a/net/minecraft/util/SimpleBitStorage.java
++++ b/net/minecraft/util/SimpleBitStorage.java
+@@ -443,7 +443,7 @@ public class SimpleBitStorage implements BitStorage {
+                     } else {
+                         final net.minecraft.world.level.block.state.BlockState state = palette.valueFor(paletteIdx);
+                         final it.unimi.dsi.fastutil.shorts.ShortArrayList coords;
+-                        if (state.isRandomlyTicking()) {
++                        if (state.isRandomlyTicking() || state.cartridge$countedInCells()) { // Cartridge - Section cell masks
+                             coords = new it.unimi.dsi.fastutil.shorts.ShortArrayList(64);
+                             coords.add((short)index);
+                         } else {
+@@ -483,7 +483,7 @@ public class SimpleBitStorage implements BitStorage {
+                     } else {
+                         final net.minecraft.world.level.block.state.BlockState state = palette.valueFor(paletteIdx);
+                         final it.unimi.dsi.fastutil.shorts.ShortArrayList coords;
+-                        if (state.isRandomlyTicking()) {
++                        if (state.isRandomlyTicking() || state.cartridge$countedInCells()) { // Cartridge - Section cell masks
+                             coords = new it.unimi.dsi.fastutil.shorts.ShortArrayList(64);
+                             coords.add((short)index);
+                         } else {
+diff --git a/net/minecraft/util/ZeroBitStorage.java b/net/minecraft/util/ZeroBitStorage.java
+index 6111ecdfaac7c003859040d49d91cc7413ad9482..0c3c5d64124cae72d32d1ea4b2768c94cce418cf 100644
+--- a/net/minecraft/util/ZeroBitStorage.java
++++ b/net/minecraft/util/ZeroBitStorage.java
+@@ -76,7 +76,7 @@ public class ZeroBitStorage implements BitStorage {
+         final net.minecraft.world.level.block.state.BlockState state = palette.valueFor(0);
+ 
+         final it.unimi.dsi.fastutil.shorts.ShortArrayList coordinates;
+-        if (state.isRandomlyTicking()) {
++        if (state.isRandomlyTicking() || state.cartridge$countedInCells()) { // Cartridge - Section cell masks
+             final short[] raw = new short[size];
+             for (int i = 0; i < size; ++i) {
+                 raw[i] = (short)i;
+diff --git a/net/minecraft/world/level/block/state/BlockBehaviour.java b/net/minecraft/world/level/block/state/BlockBehaviour.java
+index 3c39809b0d38ab4f7bdeabf9a4eb3332bc1a4a23..4a53dcb9f65394da019066e782dd882ced571387 100644
+--- a/net/minecraft/world/level/block/state/BlockBehaviour.java
++++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
+@@ -563,6 +563,7 @@ public abstract class BlockBehaviour implements FeatureElement {
+             this.blockOwner = owner;
+             this.reference = owner.builtInRegistryHolder();
+             // Paper end - optimise TypedInstance
++            this.cartridge$hasInsideEffect = com.mineinabyss.cartridge.perf.InsideBlockEffects.hasEntityInside(owner); // Cartridge - Skip inside block checks without effects
+             BlockBehaviour.Properties properties = owner.properties;
+             this.lightEmission = properties.lightEmission.applyAsInt(this.asState());
+             this.useShapeForLightOcclusion = owner.useShapeForLightOcclusion(this.asState());
+@@ -770,6 +771,20 @@ public abstract class BlockBehaviour implements FeatureElement {
+             return this.isAir;
+         }
+ 
++        // Cartridge start - Skip inside block checks without effects
++        private final boolean cartridge$hasInsideEffect;
++
++        public final boolean cartridge$hasInsideEffect() {
++            return this.cartridge$hasInsideEffect;
++        }
++
++        // Cartridge start - Section cell masks
++        public final boolean cartridge$countedInCells() {
++            return this.cartridge$hasInsideEffect || !this.getFluidState().isEmpty();
++        }
++        // Cartridge end - Section cell masks
++        // Cartridge end - Skip inside block checks without effects
++
+         public boolean ignitedByLava() {
+             return this.ignitedByLava;
+         }
+diff --git a/net/minecraft/world/level/chunk/LevelChunkSection.java b/net/minecraft/world/level/chunk/LevelChunkSection.java
+index 4e1359f85d66185c57a27302fd4672cd7e265874..8c51f24c89922502869ac69a49d2a29eb043a138 100644
+--- a/net/minecraft/world/level/chunk/LevelChunkSection.java
++++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
+@@ -14,6 +14,14 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+     private short fluidCount;
+     private short tickingBlockCount;
+     private short tickingFluidCount;
++    private short cartridge$insideEffectBlocks; // Cartridge - Skip inside block checks without effects
++    // Cartridge start - Section cell masks
++    private com.mineinabyss.cartridge.perf.@org.jspecify.annotations.Nullable SectionCells cartridge$fluidCells;
++    private com.mineinabyss.cartridge.perf.@org.jspecify.annotations.Nullable SectionCells cartridge$effectCells;
++    private com.mineinabyss.cartridge.perf.@org.jspecify.annotations.Nullable SectionCells cartridge$strictCells;
++    private com.mineinabyss.cartridge.perf.@org.jspecify.annotations.Nullable SectionCells cartridge$waterCells;
++    private com.mineinabyss.cartridge.perf.@org.jspecify.annotations.Nullable SectionCells cartridge$tripwireCells;
++    // Cartridge end - Section cell masks
+     private final PalettedContainer<BlockState> states;
+     private PalettedContainer<Holder<Biome>> biomes; // CraftBukkit - read/write
+ 
+@@ -46,6 +54,14 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+         this.fluidCount = source.fluidCount;
+         this.tickingBlockCount = source.tickingBlockCount;
+         this.tickingFluidCount = source.tickingFluidCount;
++        this.cartridge$insideEffectBlocks = source.cartridge$insideEffectBlocks; // Cartridge - Skip inside block checks without effects
++        // Cartridge start - Section cell masks
++        if (source.cartridge$fluidCells != null) (this.cartridge$fluidCells = new com.mineinabyss.cartridge.perf.SectionCells()).copyFrom(source.cartridge$fluidCells);
++        if (source.cartridge$effectCells != null) (this.cartridge$effectCells = new com.mineinabyss.cartridge.perf.SectionCells()).copyFrom(source.cartridge$effectCells);
++        if (source.cartridge$strictCells != null) (this.cartridge$strictCells = new com.mineinabyss.cartridge.perf.SectionCells()).copyFrom(source.cartridge$strictCells);
++        if (source.cartridge$waterCells != null) (this.cartridge$waterCells = new com.mineinabyss.cartridge.perf.SectionCells()).copyFrom(source.cartridge$waterCells);
++        if (source.cartridge$tripwireCells != null) (this.cartridge$tripwireCells = new com.mineinabyss.cartridge.perf.SectionCells()).copyFrom(source.cartridge$tripwireCells);
++        // Cartridge end - Section cell masks
+         this.states = source.states.copy();
+         this.biomes = source.biomes.copy();
+     }
+@@ -139,6 +155,7 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+             if (previous.isRandomlyTicking()) {
+                 this.tickingBlockCount--;
+             }
++            if (previous.cartridge$hasInsideEffect()) this.cartridge$insideEffectBlocks--; // Cartridge - Skip inside block checks without effects
+ 
+             FluidState previousFluid = previous.getFluidState();
+             if (!previousFluid.isEmpty()) {
+@@ -154,6 +171,7 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+             if (state.isRandomlyTicking()) {
+                 this.tickingBlockCount++;
+             }
++            if (state.cartridge$hasInsideEffect()) this.cartridge$insideEffectBlocks++; // Cartridge - Skip inside block checks without effects
+ 
+             FluidState fluid = state.getFluidState();
+             if (!fluid.isEmpty()) {
+@@ -165,6 +183,13 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+         }
+ 
+         this.updateBlockCallback(sectionX, sectionY, sectionZ, state, previous); // Paper - block counting
++        // Cartridge start - Section cell masks
++        if (previous != state) {
++            final int cell = com.mineinabyss.cartridge.perf.SectionCells.cellOf(sectionX, sectionY, sectionZ);
++            this.cartridge$countCell(previous, cell, false);
++            this.cartridge$countCell(state, cell, true);
++        }
++        // Cartridge end - Section cell masks
+ 
+         return previous;
+     }
+@@ -177,6 +202,94 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+         return this.fluidCount > 0;
+     }
+ 
++    // Cartridge start - Skip inside block checks without effects
++    public boolean cartridge$mayAffectEntitiesInside() {
++        return this.cartridge$insideEffectBlocks != 0 || this.fluidCount != 0;
++    }
++    // Cartridge end - Skip inside block checks without effects
++
++    // Cartridge start - Section cell masks
++    private void cartridge$countCell(final BlockState state, final int cell, final boolean add) {
++        final boolean fluid = !state.getFluidState().isEmpty();
++        if (!fluid && !state.cartridge$hasInsideEffect()) {
++            return;
++        }
++        if (add) {
++            if (fluid) {
++                if (this.cartridge$fluidCells == null) this.cartridge$fluidCells = new com.mineinabyss.cartridge.perf.SectionCells();
++                this.cartridge$fluidCells.add(cell);
++            }
++            if (this.cartridge$effectCells == null) this.cartridge$effectCells = new com.mineinabyss.cartridge.perf.SectionCells();
++            this.cartridge$effectCells.add(cell);
++        } else {
++            // Plugins that write the storage directly leave blocks that were never counted
++            if (fluid && this.cartridge$fluidCells != null) this.cartridge$fluidCells.remove(cell);
++            if (this.cartridge$effectCells != null) this.cartridge$effectCells.remove(cell);
++        }
++        this.cartridge$countKindCell(com.mineinabyss.cartridge.perf.InsideBlockEffects.kindOf(state), cell, add);
++    }
++
++    private void cartridge$countKindCell(final int kind, final int cell, final boolean add) {
++        com.mineinabyss.cartridge.perf.SectionCells cells = switch (kind) {
++            case com.mineinabyss.cartridge.perf.InsideBlockEffects.KIND_WATER -> this.cartridge$waterCells;
++            case com.mineinabyss.cartridge.perf.InsideBlockEffects.KIND_TRIPWIRE -> this.cartridge$tripwireCells;
++            default -> this.cartridge$strictCells;
++        };
++        if (!add) {
++            if (cells != null) cells.remove(cell);
++            return;
++        }
++        if (cells == null) {
++            cells = new com.mineinabyss.cartridge.perf.SectionCells();
++            switch (kind) {
++                case com.mineinabyss.cartridge.perf.InsideBlockEffects.KIND_WATER -> this.cartridge$waterCells = cells;
++                case com.mineinabyss.cartridge.perf.InsideBlockEffects.KIND_TRIPWIRE -> this.cartridge$tripwireCells = cells;
++                default -> this.cartridge$strictCells = cells;
++            }
++        }
++        cells.add(cell);
++    }
++
++    /**
++     * Cells holding a block with a fluid, all set on client sections, see {@link com.mineinabyss.cartridge.perf.SectionCells}
++     */
++    public long cartridge$fluidCellMask() {
++        if (this.isClient) return -1L;
++        final com.mineinabyss.cartridge.perf.SectionCells cells = this.cartridge$fluidCells;
++        return cells == null ? 0L : cells.mask();
++    }
++
++    /**
++     * Cells holding a block with a fluid or an inside effect
++     */
++    public long cartridge$effectCellMask() {
++        if (this.isClient) return -1L;
++        final com.mineinabyss.cartridge.perf.SectionCells cells = this.cartridge$effectCells;
++        return cells == null ? 0L : cells.mask();
++    }
++
++    /**
++     * Cells holding a block counted in the effect cells that is neither inert water nor plain tripwire, see {@link com.mineinabyss.cartridge.perf.InsideBlockEffects#kindOf}
++     */
++    public long cartridge$strictCellMask() {
++        if (this.isClient) return -1L;
++        final com.mineinabyss.cartridge.perf.SectionCells cells = this.cartridge$strictCells;
++        return cells == null ? 0L : cells.mask();
++    }
++
++    public long cartridge$waterCellMask() {
++        if (this.isClient) return -1L;
++        final com.mineinabyss.cartridge.perf.SectionCells cells = this.cartridge$waterCells;
++        return cells == null ? 0L : cells.mask();
++    }
++
++    public long cartridge$tripwireCellMask() {
++        if (this.isClient) return -1L;
++        final com.mineinabyss.cartridge.perf.SectionCells cells = this.cartridge$tripwireCells;
++        return cells == null ? 0L : cells.mask();
++    }
++    // Cartridge end - Section cell masks
++
+     public boolean isRandomlyTicking() {
+         return this.isRandomlyTickingBlocks() || this.isRandomlyTickingFluids();
+     }
+@@ -196,6 +309,14 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+         this.fluidCount = (short)0;
+         this.tickingBlockCount = (short)0;
+         this.tickingFluidCount = (short)0;
++        this.cartridge$insideEffectBlocks = (short)0; // Cartridge - Skip inside block checks without effects
++        // Cartridge start - Section cell masks
++        this.cartridge$fluidCells = null;
++        this.cartridge$effectCells = null;
++        this.cartridge$strictCells = null;
++        this.cartridge$waterCells = null;
++        this.cartridge$tripwireCells = null;
++        // Cartridge end - Section cell masks
+         this.specialCollidingBlocks = (short)0;
+         this.tickingBlocks.clear();
+ 
+@@ -226,6 +347,7 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+                     this.specialCollidingBlocks += (short)paletteCount;
+                 }
+                 this.nonEmptyBlockCount += (short)paletteCount;
++                if (state.cartridge$hasInsideEffect()) this.cartridge$insideEffectBlocks += (short)paletteCount; // Cartridge - Skip inside block checks without effects
+                 if (state.isRandomlyTicking()) {
+                     final it.unimi.dsi.fastutil.shorts.ShortArrayList coordinates = blockCountingEntry.coords;
+                     this.tickingBlockCount += (short) paletteCount;
+@@ -244,6 +366,16 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+ 
+                 final FluidState fluid = state.getFluidState();
+ 
++                // Cartridge start - Section cell masks
++                if (!fluid.isEmpty() || state.cartridge$hasInsideEffect()) {
++                    final short[] raw = blockCountingEntry.coords.elements();
++                    java.util.Objects.checkFromToIndex(0, paletteCount, raw.length);
++                    for (int k = 0; k < paletteCount; ++k) {
++                        this.cartridge$countCell(state, com.mineinabyss.cartridge.perf.SectionCells.cellOfPacked(raw[k]), true);
++                    }
++                }
++                // Cartridge end - Section cell masks
++
+                 if (!fluid.isEmpty()) {
+                     this.fluidCount += (short)paletteCount;
+                     if (fluid.isRandomlyTicking()) {
+@@ -272,6 +404,7 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+         this.biomes = biomes;
+         // Paper start - block counting
+         this.isClient = true;
++        this.cartridge$insideEffectBlocks = Short.MAX_VALUE; // Cartridge - Skip inside block checks without effects
+         // force has special colliding blocks to be true
+         this.specialCollidingBlocks = this.nonEmptyBlockCount != (short)0 && this.maybeHas(ca.spottedleaf.moonrise.patches.collisions.CollisionUtil::isSpecialCollidingBlock) ? CLIENT_FORCED_SPECIAL_COLLIDING_BLOCKS : (short)0;
+         // Paper end - block counting
