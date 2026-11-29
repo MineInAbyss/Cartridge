@@ -131,6 +131,7 @@ public final class CartridgeGlobalConfig {
         public final boolean inactiveDistantOrbs;
         public final boolean cacheFluidCheckChunk;
         public final boolean fastPushableCheck;
+        public final boolean disableRaids;
         public final boolean fastChunkPacketWrite;
         public final boolean skipInsideBlockChecksWithoutEffects;
         public final boolean nearbyPlayerLookup;
@@ -138,6 +139,7 @@ public final class CartridgeGlobalConfig {
         public final List<String> noRandomTickBlocks;
         public final boolean skipZeroMovement;
         public final boolean optimizeGoalSelector;
+        public final boolean disableRavagerVanillaBehaviour;
         public final boolean fastActivationRange;
         public final int inWallCheckInterval;
         public final boolean skipUnusedSpawnState;
@@ -173,6 +175,7 @@ public final class CartridgeGlobalConfig {
             this.inactiveDistantOrbs = section != null && section.getBoolean("inactiveDistantOrbs", false);
             this.cacheFluidCheckChunk = section != null && section.getBoolean("cacheFluidCheckChunk", false);
             this.fastPushableCheck = section != null && section.getBoolean("fastPushableCheck", false);
+            this.disableRaids = section != null && section.getBoolean("disableRaids", false);
             this.fastChunkPacketWrite = section != null && section.getBoolean("fastChunkPacketWrite", false);
             this.skipInsideBlockChecksWithoutEffects = section != null && section.getBoolean("skipInsideBlockChecksWithoutEffects", false);
             this.nearbyPlayerLookup = section != null && section.getBoolean("nearbyPlayerLookup", false);
@@ -180,6 +183,7 @@ public final class CartridgeGlobalConfig {
             this.noRandomTickBlocks = section == null ? List.of() : List.copyOf(section.getStringList("noRandomTickBlocks"));
             this.skipZeroMovement = section != null && section.getBoolean("skipZeroMovement", false);
             this.optimizeGoalSelector = section != null && section.getBoolean("optimizeGoalSelector", false);
+            this.disableRavagerVanillaBehaviour = section != null && section.getBoolean("disableRavagerVanillaBehaviour", false);
             this.fastActivationRange = section != null && section.getBoolean("fastActivationRange", false);
             this.inWallCheckInterval = section == null ? 1 : Math.max(1, section.getInt("inWallCheckInterval", 1));
             this.skipUnusedSpawnState = section != null && section.getBoolean("skipUnusedSpawnState", false);
@@ -233,6 +237,8 @@ public final class CartridgeGlobalConfig {
             section.setComments("cacheFluidCheckChunk", List.of("Entity fluid checks reuse the chunk they looked at last instead of looking it up every tick"));
             section.set("fastPushableCheck", this.fastPushableCheck);
             section.setComments("fastPushableCheck", List.of("Pushing checks read the chunk status the entity already stores instead of looking up its chunk holder"));
+            section.set("disableRaids", this.disableRaids);
+            section.setComments("disableRaids", List.of("No raid can start or keep running in any world whatever the raids gamerule says, and raider mobs skip their raid join checks"));
             section.set("fastChunkPacketWrite", this.fastChunkPacketWrite);
             section.setComments("fastChunkPacketWrite", List.of("Chunk packets write block data in bulk into a reused buffer instead of sizing it first and writing it one long at a time", "The section bytes are unchanged, heightmaps are written in a fixed order, and chunks with Anti-Xray keep the old path"));
             section.set("skipInsideBlockChecksWithoutEffects", this.skipInsideBlockChecksWithoutEffects);
@@ -247,6 +253,8 @@ public final class CartridgeGlobalConfig {
             section.setComments("skipZeroMovement", List.of("Entity moves with a zero delta and an unchanged bounding box skip collision, and only reset the collision and ground flags as a zero move would"));
             section.set("optimizeGoalSelector", this.optimizeGoalSelector);
             section.setComments("optimizeGoalSelector", List.of("Mob goals are kept sorted by priority and picked with flag bitmasks, goals of equal priority keep their order", "A lower priority goal is no longer started and then replaced by a higher one in the same tick, so it skips that start and stop and its canUse call", "Applies to mobs created after it is turned on"));
+            section.set("disableRavagerVanillaBehaviour", this.disableRavagerVanillaBehaviour);
+            section.setComments("disableRavagerVanillaBehaviour", List.of("Ravagers keep the movement speed they were given instead of easing it toward 0.3 every tick, do not break leaves or jump when they bump into blocks, and a shield block no longer stuns them or makes them roar"));
             section.set("fastActivationRange", this.fastActivationRange);
             section.setComments("fastActivationRange", List.of("Entity activation looks up nearby players in a grid once per ticking entity instead of collecting every entity around each player, with the same result"));
             section.set("inWallCheckInterval", this.inWallCheckInterval);

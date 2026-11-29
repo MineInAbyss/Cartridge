@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 03:35:31 +0100
+Subject: [PATCH] Gameplay toggles
+
+
+diff --git a/net/minecraft/world/entity/monster/Ravager.java b/net/minecraft/world/entity/monster/Ravager.java
+index 4fb7d304e5f7d0bb26f2e180716ed3ad4596b285..429da35130afa637b2e6224fedf18e0ccea9b560 100644
+--- a/net/minecraft/world/entity/monster/Ravager.java
++++ b/net/minecraft/world/entity/monster/Ravager.java
+@@ -136,6 +136,8 @@ public class Ravager extends Raider {
+     public void aiStep() {
+         super.aiStep();
+         if (this.isAlive()) {
++            final boolean vanillaBehaviour = !com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.disableRavagerVanillaBehaviour; // Cartridge - Disable ravager vanilla behaviour
++            if (vanillaBehaviour) { // Cartridge - Disable ravager vanilla behaviour
+             if (this.isImmobile()) {
+                 this.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.0);
+             } else {
+@@ -143,8 +145,9 @@ public class Ravager extends Raider {
+                 double baseValue = this.getAttribute(Attributes.MOVEMENT_SPEED).getBaseValue();
+                 this.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(Mth.lerp(0.1, baseValue, maxSpeed));
+             }
++            } // Cartridge - Disable ravager vanilla behaviour
+ 
+-            if (this.level() instanceof ServerLevel serverLevel && this.horizontalCollision && serverLevel.getGameRules().get(GameRules.MOB_GRIEFING)) {
++            if (vanillaBehaviour && this.level() instanceof ServerLevel serverLevel && this.horizontalCollision && serverLevel.getGameRules().get(GameRules.MOB_GRIEFING)) { // Cartridge - Disable ravager vanilla behaviour
+                 boolean destroyedBlock = false;
+                 AABB bb = this.getBoundingBox().inflate(0.2);
+ 
+@@ -214,6 +217,12 @@ public class Ravager extends Raider {
+ 
+     @Override
+     protected void blockedByItem(final LivingEntity defender, final DamageSource source, final float damage, final boolean fullyBlocked) {
++        // Cartridge start - Disable ravager vanilla behaviour
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.disableRavagerVanillaBehaviour) {
++            super.blockedByItem(defender, source, damage, fullyBlocked);
++            return;
++        }
++        // Cartridge end - Disable ravager vanilla behaviour
+         if (this.roarTick == 0) {
+             if (this.random.nextDouble() < 0.5) {
+                 this.stunnedTick = 40;
+diff --git a/net/minecraft/world/entity/raid/Raider.java b/net/minecraft/world/entity/raid/Raider.java
+index 9d242f24c37fec196f06b8ef6fa29a66b2781c68..bedd372faafce29f91dd601085bf86aab5b4afeb 100644
+--- a/net/minecraft/world/entity/raid/Raider.java
++++ b/net/minecraft/world/entity/raid/Raider.java
+@@ -86,7 +86,7 @@ public abstract class Raider extends PatrollingMonster {
+ 
+     @Override
+     public void aiStep() {
+-        if (this.level() instanceof ServerLevel level && this.isAlive()) {
++        if (!com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.disableRaids && this.level() instanceof ServerLevel level && this.isAlive()) { // Cartridge - Disable raids
+             Raid currentRaid = this.getCurrentRaid();
+             if (this.canJoinRaid()) {
+                 if (currentRaid == null) {
+diff --git a/net/minecraft/world/entity/raid/Raids.java b/net/minecraft/world/entity/raid/Raids.java
+index bc0f31a16f7b055e85f10eda377026a927032535..5d3285c39386b7378352b086989f68797a99a95f 100644
+--- a/net/minecraft/world/entity/raid/Raids.java
++++ b/net/minecraft/world/entity/raid/Raids.java
+@@ -79,7 +79,7 @@ public class Raids extends SavedData {
+ 
+         while (raidIterator.hasNext()) {
+             Raid raid = raidIterator.next();
+-            if (!level.getGameRules().get(GameRules.RAIDS)) {
++            if (!level.getGameRules().get(GameRules.RAIDS) || com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.disableRaids) { // Cartridge - Disable raids
+                 raid.stop();
+             }
+ 
+@@ -106,7 +106,7 @@ public class Raids extends SavedData {
+         }
+ 
+         ServerLevel level = player.level();
+-        if (!level.getGameRules().get(GameRules.RAIDS)) {
++        if (!level.getGameRules().get(GameRules.RAIDS) || com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.disableRaids) { // Cartridge - Disable raids
+             return null;
+         }
+ 
