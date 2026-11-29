@@ -5,7 +5,7 @@ Subject: [PATCH] Disable unwanted Allay logic
 
 
 diff --git a/net/minecraft/world/entity/animal/allay/Allay.java b/net/minecraft/world/entity/animal/allay/Allay.java
-index 2613bd150fb8f76bc406f0a9e164820a75b3079a..2e4c5d4390c6787ea51d53ca9574067909d7f77b 100644
+index a051b6c69b76b4a5251a951bbc2028c6363d4881..cba1fdf665ab1b56ef200b731aa4681162062846 100644
 --- a/net/minecraft/world/entity/animal/allay/Allay.java
 +++ b/net/minecraft/world/entity/animal/allay/Allay.java
 @@ -16,6 +16,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
@@ -76,7 +76,20 @@ index 2613bd150fb8f76bc406f0a9e164820a75b3079a..2e4c5d4390c6787ea51d53ca95740679
      }
  
      @Override
-@@ -221,14 +222,14 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
+@@ -208,6 +209,12 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
+ 
+     @Override
+     protected void customServerAiStep(final ServerLevel level) {
++        // Cartridge start - Allays given goals, such as MythicMobs AIGoalSelectors, would otherwise run the vanilla brain on top of them
++        if (!this.goalSelector.getAvailableGoals().isEmpty()) {
++            super.customServerAiStep(level);
++            return;
++        }
++        // Cartridge end
+         ProfilerFiller profiler = Profiler.get();
+         profiler.push("allayBrain");
+         this.getBrain().tick(level, this);
+@@ -221,14 +228,14 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
      @Override
      public void aiStep() {
          super.aiStep();
@@ -98,16 +111,17 @@ index 2613bd150fb8f76bc406f0a9e164820a75b3079a..2e4c5d4390c6787ea51d53ca95740679
  
          this.updateDuplicationCooldown();
      }
-@@ -260,7 +261,7 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
+@@ -260,16 +267,13 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
                  this.spinningAnimationTicks0 = 0.0F;
              }
          } else {
 -            VibrationSystem.Ticker.tick(this.level(), this.vibrationData, this.vibrationUser);
+-            if (this.isPanicking()) {
+-                this.setDancing(false);
+-            }
 +            //VibrationSystem.Ticker.tick(this.level(), this.vibrationData, this.vibrationUser);
-             if (this.isPanicking()) {
-                 this.setDancing(false);
-             }
-@@ -269,7 +270,7 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
+         }
+     }
  
      @Override
      public boolean canPickUpLoot() {
@@ -116,7 +130,7 @@ index 2613bd150fb8f76bc406f0a9e164820a75b3079a..2e4c5d4390c6787ea51d53ca95740679
      }
  
      public boolean hasItemInHand() {
-@@ -291,53 +292,62 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
+@@ -291,53 +295,62 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
          ItemStack itemInHand = this.getItemInHand(InteractionHand.MAIN_HAND);
          if (this.isDancing() && interactionItem.is(ItemTags.DUPLICATES_ALLAYS) && this.canDuplicate()) {
              // CraftBukkit start - handle cancel duplication
@@ -209,7 +223,7 @@ index 2613bd150fb8f76bc406f0a9e164820a75b3079a..2e4c5d4390c6787ea51d53ca95740679
      }
  
      @Override
-@@ -352,11 +362,12 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
+@@ -352,11 +365,12 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
  
      @Override
      public boolean wantsToPickUp(final ServerLevel level, final ItemStack itemStack) {
@@ -227,7 +241,7 @@ index 2613bd150fb8f76bc406f0a9e164820a75b3079a..2e4c5d4390c6787ea51d53ca95740679
      }
  
      private boolean allayConsidersItemEqual(final ItemStack item1, final ItemStack item2) {
-@@ -371,7 +382,7 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
+@@ -371,30 +385,30 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
  
      @Override
      protected void pickUpItem(final ServerLevel level, final ItemEntity entity) {
@@ -236,8 +250,9 @@ index 2613bd150fb8f76bc406f0a9e164820a75b3079a..2e4c5d4390c6787ea51d53ca95740679
      }
  
      @Override
-@@ -379,22 +390,22 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
-         return !this.onGround();
+     public boolean isFlapping() {
+-        return !this.onGround();
++        return false; // Cartridge - every flap posts a FLAP game event to the listeners of nearby chunks, at the cost of sculk sensors no longer hearing Allays
      }
  
 -    @Override
@@ -269,7 +284,7 @@ index 2613bd150fb8f76bc406f0a9e164820a75b3079a..2e4c5d4390c6787ea51d53ca95740679
      }
  
      private boolean shouldStopDancing() {
-@@ -443,7 +454,7 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
+@@ -443,7 +457,7 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
      protected void addAdditionalSaveData(final ValueOutput output) {
          super.addAdditionalSaveData(output);
          this.writeInventoryToTag(output);
@@ -278,7 +293,7 @@ index 2613bd150fb8f76bc406f0a9e164820a75b3079a..2e4c5d4390c6787ea51d53ca95740679
          output.putLong("DuplicationCooldown", this.duplicationCooldown);
      }
  
-@@ -451,7 +462,7 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
+@@ -451,7 +465,7 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
      protected void readAdditionalSaveData(final ValueInput input) {
          super.readAdditionalSaveData(input);
          this.readInventoryFromTag(input);
@@ -287,7 +302,7 @@ index 2613bd150fb8f76bc406f0a9e164820a75b3079a..2e4c5d4390c6787ea51d53ca95740679
          this.setDuplicationCooldown(input.getLongOr("DuplicationCooldown", 0)); // Paper - Load as long
      }
  
-@@ -472,16 +483,17 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
+@@ -472,16 +486,17 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
      }
  
      public @Nullable Allay duplicateAllay() { // CraftBukkit - return allay
@@ -314,7 +329,7 @@ index 2613bd150fb8f76bc406f0a9e164820a75b3079a..2e4c5d4390c6787ea51d53ca95740679
      }
  
      public void resetDuplicationCooldown() {
-@@ -489,11 +501,12 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
+@@ -489,11 +504,12 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
      }
  
      public boolean canDuplicate() {
@@ -329,7 +344,7 @@ index 2613bd150fb8f76bc406f0a9e164820a75b3079a..2e4c5d4390c6787ea51d53ca95740679
      }
  
      @Override
-@@ -501,113 +514,113 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
+@@ -501,113 +517,113 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
          return new Vec3(0.0, this.getEyeHeight() * 0.6, this.getBbWidth() * 0.1);
      }
  

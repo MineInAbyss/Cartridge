@@ -4,7 +4,9 @@ import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -23,10 +25,12 @@ public final class CartridgeGlobalConfig {
 
     public final DoorAutoClose doorAutoClose;
     public final DoubleDoors doubleDoors;
+    public final Performance performance;
 
     private CartridgeGlobalConfig(final ConfigurationSection config) {
         this.doorAutoClose = new DoorAutoClose(config.getConfigurationSection("doorAutoClose"));
         this.doubleDoors = new DoubleDoors(config.getConfigurationSection("doubleDoors"));
+        this.performance = new Performance(config.getConfigurationSection("performance"));
     }
 
     public static CartridgeGlobalConfig get() {
@@ -55,11 +59,31 @@ public final class CartridgeGlobalConfig {
         final CartridgeGlobalConfig loaded = new CartridgeGlobalConfig(config);
         if (Files.notExists(file)) {
             loaded.save(file);
+        } else {
+            warnUnknownKeys(config);
         }
         instance = loaded;
     }
 
+    private static void warnUnknownKeys(final YamlConfiguration config) {
+        final YamlConfiguration defaults = new CartridgeGlobalConfig(new YamlConfiguration()).toYaml();
+        final Set<String> known = defaults.getKeys(true);
+        final List<String> unknown = new ArrayList<>();
+        for (final String key : config.getKeys(true)) {
+            if (!known.contains(key)) {
+                unknown.add(key);
+            }
+        }
+        if (!unknown.isEmpty()) {
+            LOGGER.warn("Unknown keys in {} are ignored: {}", FILE_NAME, unknown);
+        }
+    }
+
     private void save(final Path path) throws IOException {
+        Files.writeString(path, this.toYaml().saveToString());
+    }
+
+    private YamlConfiguration toYaml() {
         final YamlConfiguration config = new YamlConfiguration();
         config.options().setHeader(List.of("Cartridge server settings, reload with /cartridge reload"));
         this.doorAutoClose.write(config.createSection("doorAutoClose"));
@@ -68,7 +92,9 @@ public final class CartridgeGlobalConfig {
             "The autoCloseDoors region flag overrides enabled, allow turns it on and deny turns it off inside a region"
         ));
         this.doubleDoors.write(config.createSection("doubleDoors"));
-        Files.writeString(path, config.saveToString());
+        this.performance.write(config.createSection("performance"));
+        config.setComments("performance", List.of("Changes to vanilla behaviour for performance, all off by default"));
+        return config;
     }
 
     public static final class DoorAutoClose {
@@ -89,6 +115,27 @@ public final class CartridgeGlobalConfig {
             section.set("closeAfterTicks", this.closeAfterTicks);
             section.set("ignoreCreative", this.ignoreCreative);
             section.set("ignoreSneaking", this.ignoreSneaking);
+        }
+    }
+
+    public static final class Performance {
+        public final boolean inactiveDistantOrbs;
+        public final boolean fastActivationRange;
+        public final boolean inactiveIdleMobs;
+
+        private Performance(final @Nullable ConfigurationSection section) {
+            this.inactiveDistantOrbs = section != null && section.getBoolean("inactiveDistantOrbs", false);
+            this.fastActivationRange = section != null && section.getBoolean("fastActivationRange", false);
+            this.inactiveIdleMobs = section != null && section.getBoolean("inactiveIdleMobs", false);
+        }
+
+        private void write(final ConfigurationSection section) {
+            section.set("inactiveDistantOrbs", this.inactiveDistantOrbs);
+            section.setComments("inactiveDistantOrbs", List.of("XP orbs that follow no player go inactive outside the misc activation range like other entities, and still age and despawn on time", "They stop drifting and merging until a player comes near, keep misc activation range at 8 or more so orbs a player could attract stay active"));
+            section.set("fastActivationRange", this.fastActivationRange);
+            section.setComments("fastActivationRange", List.of("Entity activation looks up nearby players in a grid once per ticking entity instead of collecting every entity around each player, with the same result"));
+            section.set("inactiveIdleMobs", this.inactiveIdleMobs);
+            section.setComments("inactiveIdleMobs", List.of("Mobs that hover or fly and mobs walking on the ground can go inactive outside their activation range, where vanilla keeps them active for not being on the ground or for moving", "Effects that are infinite, last over 20 minutes or are Invisibility no longer keep a mob active"));
         }
     }
 

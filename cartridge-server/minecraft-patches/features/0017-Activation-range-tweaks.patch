@@ -1,0 +1,170 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 03:35:31 +0100
+Subject: [PATCH] Activation range tweaks
+
+
+diff --git a/io/papermc/paper/entity/activation/ActivationRange.java b/io/papermc/paper/entity/activation/ActivationRange.java
+index 829f7685904fd741e00403647ae76d32275c34a3..36f5ac35bbbe8c31e4de3494a31e04089732f4ef 100644
+--- a/io/papermc/paper/entity/activation/ActivationRange.java
++++ b/io/papermc/paper/entity/activation/ActivationRange.java
+@@ -142,6 +142,41 @@ public final class ActivationRange {
+         maxRange = Math.max(maxRange, villagerActivationRange);
+         maxRange = Math.min((world.spigotConfig.simulationDistance << 4) - 8, maxRange);
+ 
++        // Cartridge start - Fast activation range
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.fastActivationRange && world instanceof final net.minecraft.server.level.ServerLevel serverLevel) {
++            for (final Player player : world.players()) {
++                player.activatedTick = MinecraftServer.currentTick;
++            }
++            final int clamped = maxRange;
++            final int[] ranges = new int[ActivationType.values().length];
++            ranges[ActivationType.MISC.ordinal()] = Math.min(miscActivationRange, clamped);
++            ranges[ActivationType.RAIDER.ordinal()] = Math.min(raiderActivationRange, clamped);
++            ranges[ActivationType.ANIMAL.ordinal()] = Math.min(animalActivationRange, clamped);
++            ranges[ActivationType.MONSTER.ordinal()] = Math.min(monsterActivationRange, clamped);
++            ranges[ActivationType.WATER.ordinal()] = Math.min(waterActivationRange, clamped);
++            ranges[ActivationType.FLYING_MONSTER.ordinal()] = Math.min(flyingActivationRange, clamped);
++            ranges[ActivationType.VILLAGER.ordinal()] = Math.min(villagerActivationRange, clamped);
++            final com.mineinabyss.cartridge.perf.ActivationGrid grid = serverLevel.cartridge$activationGrid;
++            grid.build(world.players(), clamped, world.getHeight(), world.spigotConfig.ignoreSpectatorActivation);
++            if (grid.isEmpty()) {
++                return;
++            }
++            final boolean tickMarkers = world.paperConfig().entities.markers.tick;
++            final long currentTick = MinecraftServer.currentTick;
++            serverLevel.cartridge$entityTickList().forEach(entity -> {
++                if (currentTick <= entity.activatedTick || (!tickMarkers && entity instanceof Marker)) {
++                    return;
++                }
++                // Paper only reaches default active entities through the largest range box
++                final int range = entity.defaultActivationState ? clamped : ranges[entity.activationType.ordinal()];
++                if (grid.anyInRange(entity, range)) {
++                    entity.activatedTick = currentTick;
++                }
++            });
++            return;
++        }
++        // Cartridge end - Fast activation range
++
+         for (final Player player : world.players()) {
+             player.activatedTick = MinecraftServer.currentTick;
+             if (world.spigotConfig.ignoreSpectatorActivation && player.isSpectator()) {
+@@ -210,11 +245,15 @@ public final class ActivationRange {
+         if ((entity.activationType != ActivationType.WATER && entity.isInWater() && entity.isPushedByFluid())) {
+             return 100;
+         }
+-        if (!entity.onGround() || entity.getDeltaMovement().horizontalDistanceSqr() > 9.999999747378752E-6D) {
++        // Cartridge start - Inactive idle mobs, hovering mobs are never on the ground and walking mobs always move, so neither would ever go inactive
++        final boolean inactiveIdle = com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.inactiveIdleMobs;
++        final boolean idleMob = inactiveIdle && entity instanceof Mob;
++        if ((!entity.onGround() && !(idleMob && canHover(entity))) || (!idleMob && entity.getDeltaMovement().horizontalDistanceSqr() > 9.999999747378752E-6D)) {
+             return 100;
+         }
++        // Cartridge end - Inactive idle mobs
+         if (!(entity instanceof final AbstractArrow arrow)) {
+-            if ((!entity.onGround() && !isEntityThatFlies(entity))) {
++            if ((!entity.onGround() && !isEntityThatFlies(entity) && !(idleMob && canHover(entity)))) { // Cartridge - hovering mobs
+                 return 10;
+             }
+         } else if (!arrow.isInGround()) {
+@@ -222,7 +261,8 @@ public final class ActivationRange {
+         }
+         // special cases.
+         if (entity instanceof final LivingEntity living) {
+-            if (living.blockPosition().equals(living.getLastClimbablePos().orElse(null)) || living.isJumping() || living.hurtTime > 0 || !living.getActiveEffectsMap().isEmpty() || living.isFreezing()) {
++            // Cartridge - Inactive idle mobs, only effects that still need to tick keep a mob active
++            if (living.blockPosition().equals(living.getLastClimbablePos().orElse(null)) || living.isJumping() || living.hurtTime > 0 || (inactiveIdle ? hasTickingEffect(living) : !living.getActiveEffectsMap().isEmpty()) || living.isFreezing()) {
+                 return 1;
+             }
+             if (entity instanceof final Mob mob && mob.getTarget() != null) {
+@@ -276,9 +316,13 @@ public final class ActivationRange {
+             }
+         }
+         // SPIGOT-6644: Otherwise the target refresh tick will be missed
+-        if (entity instanceof ExperienceOrb) {
++        // Cartridge start - Inactive XP orbs without a target
++        // An orb only picks a target within 8 blocks, which is inside the misc activation range, so an orb with no target out of range cannot need one
++        if (entity instanceof final ExperienceOrb orb
++            && (!com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.inactiveDistantOrbs || orb.cartridge$hasFollowingPlayer())) {
+             return 20;
+         }
++        // Cartridge end - Inactive XP orbs without a target
+         return -1;
+     }
+ 
+@@ -332,4 +376,30 @@ public final class ActivationRange {
+     private static boolean isEntityThatFlies(final Entity entity) {
+         return ENTITIES_THAT_FLY.contains(entity.getType());
+     }
++
++    // Cartridge start - Inactive idle mobs
++    private static final int LONG_EFFECT_TICKS = 20 * 60 * 20;
++
++    private static boolean hasTickingEffect(final LivingEntity living) {
++        for (final net.minecraft.world.effect.MobEffectInstance effect : living.getActiveEffectsMap().values()) {
++            // MythicMobs hides every mob with a ModelEngine model behind Integer.MAX_VALUE ticks of Invisibility, which does nothing per tick
++            if (effect.isInfiniteDuration() || effect.getDuration() > LONG_EFFECT_TICKS || effect.is(net.minecraft.world.effect.MobEffects.INVISIBILITY)) {
++                continue;
++            }
++            return true;
++        }
++        return false;
++    }
++    // Cartridge end - Inactive idle mobs
++
++    // Cartridge start - Inactive idle mobs
++    private static boolean canHover(final Entity entity) {
++        return entity.isNoGravity()
++            || entity.isInWater()
++            || isEntityThatFlies(entity)
++            || entity.getType() == EntityTypes.BAT
++            || entity.getType() == EntityTypes.VEX
++            || (entity instanceof final Mob mob && mob.getMoveControl() instanceof net.minecraft.world.entity.ai.control.FlyingMoveControl);
++    }
++    // Cartridge end - Inactive idle mobs
+ }
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index f0a1705dbd3a0b1dde759f76b6187fc5b7100dbd..65a2b1e589a29d9dc7d4ca7b110e29142fa0c5d2 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -1021,6 +1021,13 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+     }
+     // Paper end - optimise random ticking
+ 
++    // Cartridge start - Fast activation range
++    public final com.mineinabyss.cartridge.perf.ActivationGrid cartridge$activationGrid = new com.mineinabyss.cartridge.perf.ActivationGrid();
++
++    public EntityTickList cartridge$entityTickList() {
++        return this.entityTickList;
++    }
++    // Cartridge end - Fast activation range
+     public void tickChunk(final LevelChunk chunk, final int tickSpeed) {
+         final ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom simpleRandom = this.simpleRandom; // Paper - optimise random ticking
+         ChunkPos chunkPos = chunk.getPos();
+diff --git a/net/minecraft/world/entity/ExperienceOrb.java b/net/minecraft/world/entity/ExperienceOrb.java
+index 3a594416e711fc6fdbf0ac7c3484a9830324d4d8..4b4550c99b1577e670889770cc6810af7addcea0 100644
+--- a/net/minecraft/world/entity/ExperienceOrb.java
++++ b/net/minecraft/world/entity/ExperienceOrb.java
+@@ -193,6 +193,21 @@ public class ExperienceOrb extends Entity {
+         }
+     }
+ 
++    // Cartridge start - Inactive XP orbs without a target
++    @Override
++    public void inactiveTick() {
++        super.inactiveTick();
++        this.age++;
++        if (this.age >= LIFETIME) {
++            this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.DESPAWN);
++        }
++    }
++
++    public boolean cartridge$hasFollowingPlayer() {
++        return this.followingPlayer != null;
++    }
++    // Cartridge end - Inactive XP orbs without a target
++
+     @Override
+     public float getAirDrag() {
+         return 0.98F;
