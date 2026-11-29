@@ -1,0 +1,96 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayanesuru <hayanesuru@outlook.jp>
+Date: Tue, 3 Nov 2026 16:31:30 +0100
+Subject: [PATCH] Optimize random tick
+
+Ported from Leaf (Winds-Studio/Leaf) patches "optimize random tick" and "Move random tick random" (Gale, GPL-3.0-only).
+
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index 78a2230b0b46bc7ffb6476f38eb65c9be135ae18..c5310a67c6cc1a73d68a4e3b891e95795a95afe3 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -619,7 +619,13 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+         }
+ 
+         profiler.popPush("tickTickingChunks");
+-        this.iterateTickingChunksFaster(); // Paper - chunk tick iteration optimizations
++        // Cartridge start - Optimize random tick
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.optimizeRandomTick) {
++            this.level.randomTickSystem.tick(this.level);
++        } else {
++            this.iterateTickingChunksFaster(); // Paper - chunk tick iteration optimizations
++        }
++        // Cartridge end
+         if (doMobSpawning) {
+             profiler.popPush("customSpawners");
+             this.level.tickCustomSpawners(this.spawnEnemies);
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 65a2b1e589a29d9dc7d4ca7b110e29142fa0c5d2..0918aa1305d6eb897dabc69fe4f0c70404e174b6 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -970,8 +970,6 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+     }
+ 
+     // Paper start - optimise random ticking
+-    private final ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom simpleRandom = new ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom(net.minecraft.world.level.levelgen.RandomSupport.generateUniqueSeed());
+-
+     private void optimiseRandomTick(final LevelChunk chunk, final int tickSpeed) {
+         final LevelChunkSection[] sections = chunk.getSections();
+         final int minSection = ca.spottedleaf.moonrise.common.util.WorldUtil.getMinSection((ServerLevel)(Object)this);
+@@ -1028,6 +1026,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         return this.entityTickList;
+     }
+     // Cartridge end - Fast activation range
++    public final com.mineinabyss.cartridge.perf.RandomTickSystem randomTickSystem = new com.mineinabyss.cartridge.perf.RandomTickSystem(); // Cartridge - Optimize random tick
+     public void tickChunk(final LevelChunk chunk, final int tickSpeed) {
+         final ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom simpleRandom = this.simpleRandom; // Paper - optimise random ticking
+         ChunkPos chunkPos = chunk.getPos();
+diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
+index ab49bb83b51a3ac210f4c51ec48c11036912149e..0449faa10258ece1a16795ed4bae31d6e877bb35 100644
+--- a/net/minecraft/world/level/Level.java
++++ b/net/minecraft/world/level/Level.java
+@@ -172,6 +172,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+ 
+     public static @Nullable BlockPos lastPhysicsProblem; // Spigot
+     public final Map<ServerExplosion.CacheKey, Float> explosionDensityCache = new java.util.HashMap<>(); // Paper - Optimize explosions
++    public final ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom simpleRandom = new ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom(net.minecraft.world.level.levelgen.RandomSupport.generateUniqueSeed()); // Cartridge - Optimize random tick, moved from ServerLevel
+     public java.util.ArrayDeque<net.minecraft.world.level.block.RedstoneTorchBlock.Toggle> redstoneUpdateInfos; // Paper - Faster redstone torch rapid clock removal; Move from Map in BlockRedstoneTorch to here
+ 
+     public CraftWorld getWorld() {
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index 76dae652c910e36c860791a8285bd9fee466d5b9..8a7f2cf45608591ef93140ed2b69b1bb42956ec1 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -140,6 +140,12 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+     }
+     // Paper end - get block chunk optimisation
+ 
++    // Cartridge start - Optimize random tick
++    public boolean cartridge$tickingBlocksDirty = true;
++    public int[] cartridge$tickingCount = {};
++    public int cartridge$tickingCacheTick;
++    // Cartridge end
++
+     public LevelChunk(final Level level, final ChunkPos pos) {
+         this(level, pos, UpgradeData.EMPTY, new LevelChunkTicks<>(), new LevelChunkTicks<>(), 0L, null, null, null);
+     }
+@@ -243,6 +249,7 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+ 
+     @Override
+     public void markUnsaved() {
++        this.cartridge$tickingBlocksDirty = true; // Cartridge - Optimize random tick, FAWE and Axiom write or replace sections directly and then mark the chunk unsaved
+         boolean wasUnsaved = this.isUnsaved();
+         super.markUnsaved();
+         if (!wasUnsaved) {
+@@ -383,6 +390,11 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+         if (oldState == state) {
+             return null;
+         }
++        // Cartridge start - Optimize random tick
++        if (oldState.isRandomlyTicking() != state.isRandomlyTicking()) {
++            this.cartridge$tickingBlocksDirty = true;
++        }
++        // Cartridge end
+ 
+         Block newBlock = state.getBlock();
+         this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING).update(localX, y, localZ, state);

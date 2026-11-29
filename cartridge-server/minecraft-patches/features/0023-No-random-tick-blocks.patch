@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 12:20:12 +0100
+Subject: [PATCH] No random tick blocks
+
+
+diff --git a/net/minecraft/world/level/block/state/BlockBehaviour.java b/net/minecraft/world/level/block/state/BlockBehaviour.java
+index 44fcc919a2de54c3ceb0fd0875aadaea083fabad..3c39809b0d38ab4f7bdeabf9a4eb3332bc1a4a23 100644
+--- a/net/minecraft/world/level/block/state/BlockBehaviour.java
++++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
+@@ -1076,6 +1076,12 @@ public abstract class BlockBehaviour implements FeatureElement {
+             return this.isRandomlyTicking;
+         }
+ 
++        // Cartridge start - No random tick blocks
++        public final void cartridge$disableRandomTicking() {
++            this.isRandomlyTicking = false;
++        }
++        // Cartridge end - No random tick blocks
++
+         public long getSeed(final BlockPos pos) {
+             return this.getBlock().getSeed(this.asState(), pos);
+         }

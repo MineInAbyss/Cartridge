@@ -1,5 +1,6 @@
 package com.mineinabyss.cartridge.config;
 
+import com.mineinabyss.cartridge.perf.RandomTickOverrides;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -43,6 +44,7 @@ public final class CartridgeGlobalConfig {
             reload();
         } catch (final IOException | InvalidConfigurationException e) {
             LOGGER.error("Could not load {}, using defaults", file, e);
+            RandomTickOverrides.apply(List.of());
         }
     }
 
@@ -63,6 +65,7 @@ public final class CartridgeGlobalConfig {
             warnUnknownKeys(config);
         }
         instance = loaded;
+        RandomTickOverrides.apply(loaded.performance.noRandomTickBlocks);
     }
 
     private static void warnUnknownKeys(final YamlConfiguration config) {
@@ -119,25 +122,31 @@ public final class CartridgeGlobalConfig {
     }
 
     public static final class Performance {
+        public final boolean optimizeRandomTick;
         public final int ticketExpiryInterval;
         public final boolean inactiveDistantOrbs;
         public final boolean nearbyPlayerLookup;
         public final boolean nearbyPlayerBroadcast;
+        public final List<String> noRandomTickBlocks;
         public final boolean fastActivationRange;
         public final boolean skipUnusedSpawnState;
         public final boolean inactiveIdleMobs;
 
         private Performance(final @Nullable ConfigurationSection section) {
+            this.optimizeRandomTick = section != null && section.getBoolean("optimizeRandomTick", false);
             this.ticketExpiryInterval = section == null ? 1 : Math.max(1, section.getInt("ticketExpiryInterval", 1));
             this.inactiveDistantOrbs = section != null && section.getBoolean("inactiveDistantOrbs", false);
             this.nearbyPlayerLookup = section != null && section.getBoolean("nearbyPlayerLookup", false);
             this.nearbyPlayerBroadcast = section != null && section.getBoolean("nearbyPlayerBroadcast", false);
+            this.noRandomTickBlocks = section == null ? List.of() : List.copyOf(section.getStringList("noRandomTickBlocks"));
             this.fastActivationRange = section != null && section.getBoolean("fastActivationRange", false);
             this.skipUnusedSpawnState = section != null && section.getBoolean("skipUnusedSpawnState", false);
             this.inactiveIdleMobs = section != null && section.getBoolean("inactiveIdleMobs", false);
         }
 
         private void write(final ConfigurationSection section) {
+            section.set("optimizeRandomTick", this.optimizeRandomTick);
+            section.setComments("optimizeRandomTick", List.of("Random ticks pick a quarter of the ticking chunks each tick at four times the rate and sample ticking blocks directly", "The expected tick rate per block is unchanged, but ticks within a chunk come in bursts"));
             section.set("ticketExpiryInterval", this.ticketExpiryInterval);
             section.setComments("ticketExpiryInterval", List.of("Timed chunk tickets are counted down every this many ticks instead of every tick", "A timed ticket then lasts up to twice this many ticks minus two longer, never shorter"));
             section.set("inactiveDistantOrbs", this.inactiveDistantOrbs);
@@ -146,6 +155,8 @@ public final class CartridgeGlobalConfig {
             section.setComments("nearbyPlayerLookup", List.of("Nearest player lookups with a range of up to 144 blocks only look at players tracked in nearby chunks instead of every player in the world", "When two players are at exactly the same distance a different one of them can be picked"));
             section.set("nearbyPlayerBroadcast", this.nearbyPlayerBroadcast);
             section.setComments("nearbyPlayerBroadcast", List.of("Sounds and other packets sent to players within a range of up to 144 blocks only look at players tracked in nearby chunks instead of every online player", "The same players get the same packets, only the order in which players are visited differs", "A broadcast from another thread visits every player as before"));
+            section.set("noRandomTickBlocks", this.noRandomTickBlocks);
+            section.setComments("noRandomTickBlocks", List.of("Blocks that never random tick, for example minecraft:grass_block and minecraft:mycelium to stop grass spreading and dying, bonemeal still works", "Read at startup only, a change needs a restart"));
             section.set("fastActivationRange", this.fastActivationRange);
             section.setComments("fastActivationRange", List.of("Entity activation looks up nearby players in a grid once per ticking entity instead of collecting every entity around each player, with the same result"));
             section.set("skipUnusedSpawnState", this.skipUnusedSpawnState);
