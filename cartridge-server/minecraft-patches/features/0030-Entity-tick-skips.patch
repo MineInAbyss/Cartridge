@@ -1,0 +1,425 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 03:35:31 +0100
+Subject: [PATCH] Entity tick skips
+
+
+diff --git a/net/minecraft/network/syncher/SynchedEntityData.java b/net/minecraft/network/syncher/SynchedEntityData.java
+index bdb4f9f5052fa5c919783b9cbe744c4c55cf9cae..57ac3c6ebc4845d8716d8f6e84ba965918403f9d 100644
+--- a/net/minecraft/network/syncher/SynchedEntityData.java
++++ b/net/minecraft/network/syncher/SynchedEntityData.java
+@@ -168,6 +168,14 @@ public class SynchedEntityData {
+             return this;
+         }
+ 
++        // Cartridge start - Mirror entity data fields
++        public <T> SynchedEntityData.Builder cartridge$defineMirrored(final EntityDataAccessor<T> accessor, final T value, final java.util.function.Consumer<? super T> mirror) {
++            this.define(accessor, value);
++            this.itemsById[accessor.id()] = new SynchedEntityData.CartridgeMirroredItem<>(accessor, value, mirror);
++            return this;
++        }
++        // Cartridge end - Mirror entity data fields
++
+         public SynchedEntityData build() {
+             for (int i = 0; i < this.itemsById.length; i++) {
+                 if (this.itemsById[i] == null) {
+@@ -233,6 +241,25 @@ public class SynchedEntityData {
+         }
+     }
+ 
++    // Cartridge start - Mirror entity data fields
++    // Every write path (set, assignValues, getItem().setValue()) ends in setValue, so the mirror cannot fall behind the value
++    public static final class CartridgeMirroredItem<T> extends DataItem<T> {
++        private final java.util.function.Consumer<? super T> mirror;
++
++        CartridgeMirroredItem(final EntityDataAccessor<T> accessor, final T initialValue, final java.util.function.Consumer<? super T> mirror) {
++            super(accessor, initialValue);
++            this.mirror = mirror;
++            mirror.accept(initialValue);
++        }
++
++        @Override
++        public void setValue(final T value) {
++            super.setValue(value);
++            this.mirror.accept(value);
++        }
++    }
++    // Cartridge end - Mirror entity data fields
++
+     public record DataValue<T>(int id, EntityDataSerializer<T> serializer, T value) {
+         public static <T> SynchedEntityData.DataValue<T> create(final EntityDataAccessor<T> accessor, final T value) {
+             EntityDataSerializer<T> serializer = accessor.serializer();
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 689094117da0f9560fc1a06e1f70fe2efc91d01f..db08e85947dee60a75abdc05d8b4fca558aebc09 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -285,6 +285,15 @@ public abstract class Entity
+     public float yRotO;
+     public float xRotO;
+     private AABB bb = INITIAL_AABB;
++    private boolean cartridge$boundingBoxChanged = false; // Cartridge - Skip entity move if movement is zero
++    // Cartridge start - Skip resting mob moves
++    // Set by a move that only pressed the entity onto its supporting block, NaN when the last move did anything else
++    private double cartridge$restDeltaY = Double.NaN;
++    private @Nullable BlockPos cartridge$restSupportPos;
++    private @Nullable BlockState cartridge$restSupportState;
++    private @Nullable Level cartridge$restLevel;
++    private int cartridge$restTick;
++    // Cartridge end - Skip resting mob moves
+     public boolean onGround;
+     public boolean horizontalCollision;
+     public boolean verticalCollision;
+@@ -572,12 +581,12 @@ public abstract class Entity
+         }
+         // Paper end - EAR 2
+         SynchedEntityData.Builder entityDataBuilder = new SynchedEntityData.Builder(this);
+-        entityDataBuilder.define(DATA_SHARED_FLAGS_ID, (byte)0);
++        entityDataBuilder.cartridge$defineMirrored(DATA_SHARED_FLAGS_ID, (byte)0, flags -> this.cartridge$sharedFlags = flags); // Cartridge - Mirror entity data fields
+         entityDataBuilder.define(DATA_AIR_SUPPLY_ID, this.getMaxAirSupply());
+         entityDataBuilder.define(DATA_CUSTOM_NAME_VISIBLE, false);
+         entityDataBuilder.define(DATA_CUSTOM_NAME, Optional.empty());
+         entityDataBuilder.define(DATA_SILENT, false);
+-        entityDataBuilder.define(DATA_NO_GRAVITY, false);
++        entityDataBuilder.cartridge$defineMirrored(DATA_NO_GRAVITY, false, noGravity -> this.cartridge$noGravity = noGravity); // Cartridge - Mirror entity data fields
+         entityDataBuilder.define(DATA_POSE, Pose.STANDING);
+         entityDataBuilder.define(DATA_TICKS_FROZEN, 0);
+         this.defineSynchedData(entityDataBuilder);
+@@ -1213,6 +1222,22 @@ public abstract class Entity
+             }
+             // Paper end
+ 
++            // Cartridge start - Skip entity move if movement is zero, from Leaf (Gale, VMP), the collision flags end up as vanilla's zero-delta move leaves them
++            // Client authoritative movers such as players keep their vertical and ground flags on a zero move, so they take the full path
++            if (!this.cartridge$boundingBoxChanged && delta.x == 0.0D && delta.y == 0.0D && delta.z == 0.0D
++                && com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.skipZeroMovement
++                && this.isLocalInstanceAuthoritative()) {
++                this.horizontalCollision = false;
++                this.verticalCollision = false;
++                this.verticalCollisionBelow = false;
++                this.minorHorizontalCollision = false;
++                this.setOnGroundWithMovement(false, false, Vec3.ZERO);
++                profiler.pop();
++                return;
++            }
++            this.cartridge$boundingBoxChanged = false;
++            // Cartridge end - Skip entity move if movement is zero
++
+             delta = this.maybeBackOffFromEdge(delta, moverType);
+             Vec3 movement = this.collide(delta);
+             double movementLength = movement.lengthSqr();
+@@ -1295,6 +1320,7 @@ public abstract class Entity
+ 
+                 float blockSpeedFactor = this.getBlockSpeedFactor();
+                 this.setDeltaMovement(this.getDeltaMovement().multiply(blockSpeedFactor, 1.0, blockSpeedFactor));
++                this.cartridge$recordRestingMove(moverType, delta, movement); // Cartridge - Skip resting mob moves
+                 profiler.pop();
+             }
+         }
+@@ -1307,6 +1333,60 @@ public abstract class Entity
+         // Paper end - detailed watchdog information
+     }
+ 
++    // Cartridge start - Skip resting mob moves
++    private void cartridge$recordRestingMove(final MoverType moverType, final Vec3 delta, final Vec3 movement) {
++        final Vec3 after = this.getDeltaMovement();
++        if (moverType == MoverType.SELF && this instanceof Mob && com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.skipRestingMobMoves
++            && delta.x == 0.0 && delta.z == 0.0 && delta.y < 0.0 && !(delta.lengthSqr() < 1.0E-7)
++            && movement.x == 0.0 && movement.y == 0.0 && movement.z == 0.0 && after.x == 0.0 && after.y == 0.0 && after.z == 0.0
++            && this.onGround && this.verticalCollisionBelow && !this.horizontalCollision && !this.cartridge$boundingBoxChanged
++            && this.fallDistance == 0.0 && !(this.moveDist > this.nextStep) && this.mainSupportingBlockPos.isPresent()) {
++            final BlockPos support = this.mainSupportingBlockPos.get();
++            this.cartridge$restSupportState = this.level.getBlockStateIfLoaded(support);
++            if (this.cartridge$restSupportState != null) {
++                this.cartridge$restDeltaY = delta.y;
++                this.cartridge$restSupportPos = support;
++                this.cartridge$restLevel = this.level;
++                this.cartridge$restTick = this.tickCount;
++                return;
++            }
++        }
++        this.cartridge$restDeltaY = Double.NaN;
++    }
++
++    // Whether the next move would repeat the recorded one, its collision only depends on the box, the delta and the supporting block's shape
++    // Other blocks a plugin or a missed bounce could change are picked up by the full move every 20 ticks
++    final boolean cartridge$restingMoveRepeats() {
++        final double deltaY = this.cartridge$restDeltaY;
++        final Vec3 deltaMovement = this.getDeltaMovement();
++        if (deltaMovement.y != deltaY || deltaMovement.x != 0.0 || deltaMovement.z != 0.0 || deltaY < -0.15F
++            || this.cartridge$boundingBoxChanged || this.isTemporarilyActive || !this.onGround || this.fallDistance != 0.0
++            || this.stuckSpeedMultiplier.lengthSqr() > 1.0E-7 || this.moveDist > this.nextStep || this.isFlapping()) {
++            return false;
++        }
++        final int age = this.tickCount - this.cartridge$restTick;
++        final BlockPos support = this.cartridge$restSupportPos;
++        if (age < 0 || age >= 20 || support == null || this.level != this.cartridge$restLevel
++            || this.mainSupportingBlockPos.isEmpty() || !support.equals(this.mainSupportingBlockPos.get())) {
++            return false;
++        }
++        return this.level.getBlockStateIfLoaded(support) == this.cartridge$restSupportState;
++    }
++
++    // What the repeated move leaves behind, the supporting block stays as it was found
++    final Vec3 cartridge$applyRestingMove() {
++        this.horizontalCollision = false;
++        this.verticalCollision = true;
++        this.verticalCollisionBelow = true;
++        this.minorHorizontalCollision = false;
++        this.onGround = true;
++        this.resetFallDistance();
++        final Vec3 deltaMovement = this.getDeltaMovement();
++        this.setDeltaMovement(deltaMovement.x, 0.0, deltaMovement.z);
++        return this.getDeltaMovement();
++    }
++    // Cartridge end - Skip resting mob moves
++
+     public void recordMovement(final MoverType moverType, final Vec3 movement) {
+         if (moverType.isServerAndClientSimulated() || this.getMoveSimulationType() == MoveSimulationType.SERVER_AND_CLIENT) {
+             this.interpolationHandler.applyPredictedMovement(movement);
+@@ -2154,6 +2234,7 @@ public abstract class Entity
+     }
+ 
+     public boolean isNoGravity() {
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.mirrorEntityDataFields) return this.cartridge$noGravity; // Cartridge - Mirror entity data fields
+         return this.entityData.get(DATA_NO_GRAVITY);
+     }
+ 
+@@ -4004,11 +4085,29 @@ public abstract class Entity
+         // CraftBukkit - end
+     }
+ 
++    // Cartridge start - Mirror entity data fields
++    // No initializers, the entity data builder writes them while the constructor runs
++    public float cartridge$health;
++    public byte cartridge$sharedFlags;
++    public boolean cartridge$noGravity;
++    // Cartridge end - Mirror entity data fields
++
+     public boolean getSharedFlag(final @Entity.Flags int flag) {
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.mirrorEntityDataFields) return (this.cartridge$sharedFlags & 1 << flag) != 0; // Cartridge - Mirror entity data fields
+         return (this.entityData.get(DATA_SHARED_FLAGS_ID) & 1 << flag) != 0;
+     }
+ 
+     public void setSharedFlag(final @Entity.Flags int flag, final boolean value) {
++        // Cartridge start - Mirror entity data fields, set with an equal value does nothing
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.mirrorEntityDataFields) {
++            final byte current = this.cartridge$sharedFlags;
++            final byte next = value ? (byte)(current | 1 << flag) : (byte)(current & ~(1 << flag));
++            if (next != current) {
++                this.entityData.set(DATA_SHARED_FLAGS_ID, next);
++            }
++            return;
++        }
++        // Cartridge end - Mirror entity data fields
+         byte currentValue = this.entityData.get(DATA_SHARED_FLAGS_ID);
+         if (value) {
+             this.entityData.set(DATA_SHARED_FLAGS_ID, (byte)(currentValue | 1 << flag));
+@@ -4867,6 +4966,15 @@ public abstract class Entity
+     }
+ 
+     public final void setBoundingBox(final AABB bb) {
++        // Cartridge start - Skip entity move if movement is zero
++        if (!this.cartridge$boundingBoxChanged) {
++            final AABB current = this.bb;
++            if (current != bb && (current.minX != bb.minX || current.minY != bb.minY || current.minZ != bb.minZ
++                || current.maxX != bb.maxX || current.maxY != bb.maxY || current.maxZ != bb.maxZ)) {
++                this.cartridge$boundingBoxChanged = true;
++            }
++        }
++        // Cartridge end - Skip entity move if movement is zero
+         // CraftBukkit start - block invalid bounding boxes
+         double minX = bb.minX,
+                 minY = bb.minY,
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 370f3ebcb600c2450d9dcf8d8ac8fe490b9ebe56..5391e0295ffe1255eb9c55a94578933e917292d7 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -350,7 +350,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         entityData.define(DATA_EFFECT_AMBIENCE_ID, false);
+         entityData.define(DATA_ARROW_COUNT_ID, 0);
+         entityData.define(DATA_STINGER_COUNT_ID, 0);
+-        entityData.define(DATA_HEALTH_ID, 1.0F);
++        entityData.cartridge$defineMirrored(DATA_HEALTH_ID, 1.0F, health -> this.cartridge$health = health); // Cartridge - Mirror entity data fields
+         entityData.define(SLEEPING_POS_ID, Optional.empty());
+     }
+ 
+@@ -457,9 +457,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         profiler.push("livingEntityBaseTick");
+         if (this.isAlive() && this.level() instanceof ServerLevel level) {
+             boolean isPlayer = this instanceof Player;
+-            if (this.isInWall()) {
++            final int inWallCheckInterval = com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.inWallCheckInterval; // Cartridge - Reduce in wall checks
++            final boolean checkWall = inWallCheckInterval <= 1 || (this.tickCount % inWallCheckInterval == 0 && this.cartridge$couldBeHurt(1.0F)); // Cartridge - Reduce in wall checks
++            if (checkWall && this.isInWall()) { // Cartridge - Reduce in wall checks
+                 this.hurtServer(level, this.damageSources().inWall(), 1.0F);
+-            } else if (isPlayer && !level.getWorldBorder().isWithinBounds(this.getBoundingBox())) {
++            } else if (isPlayer && !level.getWorldBorder().isWithinBounds(this.getBoundingBox()) && (checkWall || !this.isInWall())) { // Cartridge - Reduce in wall checks, vanilla takes the in wall branch instead of border damage
+                 double dist = level.getWorldBorder().getDistanceToBorder(this) + level.getWorldBorder().getSafeZone();
+                 if (dist < 0.0) {
+                     double damagePerBlock = level.getWorldBorder().getDamagePerBlock();
+@@ -553,7 +555,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         return 0.0F;
+     }
+ 
++    private boolean cartridge$frostModifierAdded; // Cartridge - Skip idle frost checks
++
+     protected void removeFrost() {
++        // Cartridge start - Skip idle frost checks
++        // A frozen entity still runs it, so tryAddFrost never meets a powder snow modifier something else added
++        if (!this.cartridge$frostModifierAdded && com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.skipIdleFrostChecks && this.getTicksFrozen() <= 0) return;
++        // Cartridge end - Skip idle frost checks
++        this.cartridge$frostModifierAdded = false; // Cartridge - Skip idle frost checks
+         AttributeInstance speed = this.getAttribute(Attributes.MOVEMENT_SPEED);
+         if (speed != null) {
+             if (speed.getModifier(SPEED_MODIFIER_POWDER_SNOW_ID) != null) {
+@@ -563,6 +572,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+     }
+ 
+     protected void tryAddFrost() {
++        if (this.getTicksFrozen() <= 0 && com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.skipIdleFrostChecks) return; // Cartridge - Skip idle frost checks, the block read has no side effects
+         if (!this.getBlockStateOnLegacy().isAir()) {
+             int ticksFrozen = this.getTicksFrozen();
+             if (ticksFrozen > 0) {
+@@ -573,6 +583,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+ 
+                 float slowAmount = -0.05F * this.getPercentFrozen();
+                 speed.addTransientModifier(new AttributeModifier(SPEED_MODIFIER_POWDER_SNOW_ID, slowAmount, AttributeModifier.Operation.ADD_VALUE));
++                this.cartridge$frostModifierAdded = true; // Cartridge - Skip idle frost checks
+             }
+         }
+     }
+@@ -1393,6 +1404,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+             return (float) player.getBukkitEntity().getHealth();
+         }
+         // CraftBukkit end
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.mirrorEntityDataFields) return this.cartridge$health; // Cartridge - Mirror entity data fields
+         return this.entityData.get(DATA_HEALTH_ID);
+     }
+ 
+@@ -1439,6 +1451,13 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         return this.hurtTime > 0;
+     }
+ 
++    // Cartridge start - Reduce in wall checks, from Gale and Pufferfish
++    // Mirrors the damage cooldown test in hurtServer, a hit it would reject cannot land anyway
++    private boolean cartridge$couldBeHurt(final float amount) {
++        return !((float) this.damageCooldownTime > (float) this.invulnerableDuration / 2.0F) || !(amount <= this.lastHurt);
++    }
++    // Cartridge end - Reduce in wall checks
++
+     @Override
+     public boolean hurtServer(final ServerLevel level, final DamageSource source, float damage) {
+         if (this.isInvulnerableTo(level, source)) {
+@@ -3077,7 +3096,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+     }
+ 
+     public void travel(final Vec3 input) {
+-        if (this.shouldTravelInFluid(this.level().getFluidState(this.blockPosition()))) {
++        if (this.isInLiquid() && this.shouldTravelInFluid(this.level().getFluidState(this.blockPosition()))) { // Cartridge - Read the fluid only in liquid, shouldTravelInFluid tests isInLiquid first
+             this.travelInFluid(input);
+         } else if (this.isFallFlying()) {
+             this.travelFallFlying(input);
+@@ -3115,13 +3134,17 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+     }
+ 
+     private void travelInAir(final Vec3 input) {
+-        BlockPos posBelow = this.getBlockPosBelowThatAffectsMyMovement();
+-        float blockFriction = this.onGround()
++        // Cartridge start - Skip resting mob moves
++        // Without input and horizontal movement the block friction only ever scales zeros, so a resting mob needs no block below
++        final boolean resting = this.cartridge$canRestInPlace(input);
++        BlockPos posBelow = !resting ? this.getBlockPosBelowThatAffectsMyMovement() : null;
++        float blockFriction = this.onGround() && !resting
+             ? computeModifiedFriction(
+                 this.level().getBlockState(posBelow).getBlock().getFriction(), (float)this.getAttributeValue(Attributes.FRICTION_MODIFIER)
+             )
+             : 1.0F;
+-        Vec3 movement = this.handleRelativeFrictionAndCalculateMovement(input, blockFriction);
++        Vec3 movement = resting ? this.cartridge$restInPlace() : this.handleRelativeFrictionAndCalculateMovement(input, blockFriction);
++        // Cartridge end - Skip resting mob moves
+         double movementY = movement.y;
+         MobEffectInstance levitationEffect = this.getEffect(MobEffects.LEVITATION);
+         if (levitationEffect != null) {
+@@ -3145,6 +3168,32 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         }
+     }
+ 
++    // Cartridge start - Skip resting mob moves
++    // Mobs that can fly keep vanilla behaviour in the resting move and idle push skips
++    private boolean cartridge$isGroundMob() {
++        return this instanceof Mob mob && !this.isNoGravity()
++            && !(mob.getNavigation() instanceof net.minecraft.world.entity.ai.navigation.FlyingPathNavigation)
++            && !(mob.getMoveControl() instanceof net.minecraft.world.entity.ai.control.FlyingMoveControl)
++            && !(this instanceof net.minecraft.world.entity.ambient.Bat);
++    }
++
++    private boolean cartridge$canRestInPlace(final Vec3 input) {
++        if (!com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.skipRestingMobMoves
++            || this.jumping || !(input.lengthSqr() < 1.0E-7) || this.isInLiquid() || !this.cartridge$isGroundMob()) {
++            return false;
++        }
++        return this.cartridge$restingMoveRepeats();
++    }
++
++    // The input is too small for moveRelative and the climbing clamp keeps zeros and a fall slower than 0.15, so only the move itself and the fall damage reset remain
++    // The fluid update in checkFallDamage is left out, baseTick ran it this tick for the same box
++    private Vec3 cartridge$restInPlace() {
++        final Vec3 movement = this.cartridge$applyRestingMove();
++        this.lastClimbablePos = Optional.empty();
++        return movement;
++    }
++    // Cartridge end - Skip resting mob moves
++
+     @Override
+     public float getAirDrag() {
+         return computeModifiedFriction(this.omnidirectionalAirMover() ? 0.91F : 0.98F, (float)this.getAttributeValue(Attributes.AIR_DRAG_MODIFIER));
+@@ -3912,6 +3961,33 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+     protected void serverAiStep() {
+     }
+ 
++    // Cartridge start - Idle push check interval
++    // An entity that moves into this one still pushes both from its own query, so only this one's half of that first push is lost
++    private @Nullable AABB cartridge$idlePushBox;
++    private @Nullable Level cartridge$idlePushLevel;
++    private int cartridge$idlePushTick;
++
++    private boolean cartridge$idlePushUnchanged(final int interval) {
++        final AABB last = this.cartridge$idlePushBox;
++        if (last == null) {
++            return false;
++        }
++        final int age = this.tickCount - this.cartridge$idlePushTick;
++        final AABB box = this.getBoundingBox();
++        return age >= 0 && age < interval && this.level() == this.cartridge$idlePushLevel
++            && (last == box || last.minX == box.minX && last.minY == box.minY && last.minZ == box.minZ
++                && last.maxX == box.maxX && last.maxY == box.maxY && last.maxZ == box.maxZ);
++    }
++
++    private void cartridge$rememberIdlePush() {
++        if (this.cartridge$isGroundMob()) {
++            this.cartridge$idlePushBox = this.getBoundingBox();
++            this.cartridge$idlePushLevel = this.level();
++            this.cartridge$idlePushTick = this.tickCount;
++        }
++    }
++    // Cartridge end - Idle push check interval
++
+     protected void pushEntities() {
+         // Paper start - don't run getEntities if we're not going to use its result
+         if (!this.isPushable()) {
+@@ -3928,7 +4004,15 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+             return;
+         }
+         // Paper end - don't run getEntities if we're not going to use its result
++        // Cartridge start - Idle push check interval
++        final int idlePushCheckInterval = com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.idlePushCheckInterval;
++        if (idlePushCheckInterval > 1 && this.cartridge$idlePushUnchanged(idlePushCheckInterval)) {
++            return;
++        }
++        this.cartridge$idlePushBox = null;
++        // Cartridge end - Idle push check interval
+         List<Entity> pushableEntities = this.level().getPushableEntities(this, this.getBoundingBox());
++        if (pushableEntities.isEmpty() && idlePushCheckInterval > 1) this.cartridge$rememberIdlePush(); // Cartridge - Idle push check interval
+         if (!pushableEntities.isEmpty()) {
+             if (this.level() instanceof ServerLevel serverLevel) {
+                 // Paper - don't run getEntities if we're not going to use its result; moved up

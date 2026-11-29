@@ -1,5 +1,6 @@
 package com.mineinabyss.cartridge.config;
 
+import com.mineinabyss.cartridge.perf.PushCandidates;
 import com.mineinabyss.cartridge.perf.RandomTickOverrides;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
@@ -46,6 +47,7 @@ public final class CartridgeGlobalConfig {
             LOGGER.error("Could not load {}, using defaults", file, e);
             RandomTickOverrides.apply(List.of());
         }
+        PushCandidates.configureOnce(instance.performance.neverPushableClasses);
     }
 
     /**
@@ -128,17 +130,26 @@ public final class CartridgeGlobalConfig {
         public final int ticketExpiryInterval;
         public final boolean inactiveDistantOrbs;
         public final boolean cacheFluidCheckChunk;
+        public final boolean fastPushableCheck;
         public final boolean skipInsideBlockChecksWithoutEffects;
         public final boolean nearbyPlayerLookup;
         public final boolean nearbyPlayerBroadcast;
         public final List<String> noRandomTickBlocks;
+        public final boolean skipZeroMovement;
         public final boolean fastActivationRange;
+        public final int inWallCheckInterval;
         public final boolean skipUnusedSpawnState;
         public final boolean cacheDespawnDistance;
         public final boolean sectionCellMasks;
         public final boolean inactiveIdleMobs;
         public final boolean cacheDryFluidChecks;
+        public final boolean skipRestingMobMoves;
+        public final int idlePushCheckInterval;
         public final boolean skipInertWaterAndTripwireCells;
+        public final boolean mirrorEntityDataFields;
+        public final boolean skipIdleFrostChecks;
+        public final boolean pushCandidateLists;
+        public final List<String> neverPushableClasses;
 
         private Performance(final @Nullable ConfigurationSection section) {
             this.optimizeRandomTick = section != null && section.getBoolean("optimizeRandomTick", false);
@@ -146,17 +157,26 @@ public final class CartridgeGlobalConfig {
             this.ticketExpiryInterval = section == null ? 1 : Math.max(1, section.getInt("ticketExpiryInterval", 1));
             this.inactiveDistantOrbs = section != null && section.getBoolean("inactiveDistantOrbs", false);
             this.cacheFluidCheckChunk = section != null && section.getBoolean("cacheFluidCheckChunk", false);
+            this.fastPushableCheck = section != null && section.getBoolean("fastPushableCheck", false);
             this.skipInsideBlockChecksWithoutEffects = section != null && section.getBoolean("skipInsideBlockChecksWithoutEffects", false);
             this.nearbyPlayerLookup = section != null && section.getBoolean("nearbyPlayerLookup", false);
             this.nearbyPlayerBroadcast = section != null && section.getBoolean("nearbyPlayerBroadcast", false);
             this.noRandomTickBlocks = section == null ? List.of() : List.copyOf(section.getStringList("noRandomTickBlocks"));
+            this.skipZeroMovement = section != null && section.getBoolean("skipZeroMovement", false);
             this.fastActivationRange = section != null && section.getBoolean("fastActivationRange", false);
+            this.inWallCheckInterval = section == null ? 1 : Math.max(1, section.getInt("inWallCheckInterval", 1));
             this.skipUnusedSpawnState = section != null && section.getBoolean("skipUnusedSpawnState", false);
             this.cacheDespawnDistance = section != null && section.getBoolean("cacheDespawnDistance", false);
             this.sectionCellMasks = section != null && section.getBoolean("sectionCellMasks", false);
             this.inactiveIdleMobs = section != null && section.getBoolean("inactiveIdleMobs", false);
             this.cacheDryFluidChecks = section != null && section.getBoolean("cacheDryFluidChecks", false);
+            this.skipRestingMobMoves = section != null && section.getBoolean("skipRestingMobMoves", false);
+            this.idlePushCheckInterval = section == null ? 1 : Math.max(1, section.getInt("idlePushCheckInterval", 1));
             this.skipInertWaterAndTripwireCells = section != null && section.getBoolean("skipInertWaterAndTripwireCells", false);
+            this.mirrorEntityDataFields = section != null && section.getBoolean("mirrorEntityDataFields", false);
+            this.skipIdleFrostChecks = section != null && section.getBoolean("skipIdleFrostChecks", false);
+            this.pushCandidateLists = section != null && section.getBoolean("pushCandidateLists", false);
+            this.neverPushableClasses = section == null ? List.of() : List.copyOf(section.getStringList("neverPushableClasses"));
         }
 
         private void warnMissingDependencies() {
@@ -183,6 +203,8 @@ public final class CartridgeGlobalConfig {
             section.setComments("inactiveDistantOrbs", List.of("XP orbs that follow no player go inactive outside the misc activation range like other entities, and still age and despawn on time", "They stop drifting and merging until a player comes near, keep misc activation range at 8 or more so orbs a player could attract stay active"));
             section.set("cacheFluidCheckChunk", this.cacheFluidCheckChunk);
             section.setComments("cacheFluidCheckChunk", List.of("Entity fluid checks reuse the chunk they looked at last instead of looking it up every tick"));
+            section.set("fastPushableCheck", this.fastPushableCheck);
+            section.setComments("fastPushableCheck", List.of("Pushing checks read the chunk status the entity already stores instead of looking up its chunk holder"));
             section.set("skipInsideBlockChecksWithoutEffects", this.skipInsideBlockChecksWithoutEffects);
             section.setComments("skipInsideBlockChecksWithoutEffects", List.of("Entity inside block checks are skipped when every chunk section they could touch holds no fluid and no block that reacts to entities inside it", "Players only skip while each of their enter_block advancement criteria names blocks that always stop the skip"));
             section.set("nearbyPlayerLookup", this.nearbyPlayerLookup);
@@ -191,8 +213,12 @@ public final class CartridgeGlobalConfig {
             section.setComments("nearbyPlayerBroadcast", List.of("Sounds and other packets sent to players within a range of up to 144 blocks only look at players tracked in nearby chunks instead of every online player", "The same players get the same packets, only the order in which players are visited differs", "A broadcast from another thread visits every player as before"));
             section.set("noRandomTickBlocks", this.noRandomTickBlocks);
             section.setComments("noRandomTickBlocks", List.of("Blocks that never random tick, for example minecraft:grass_block and minecraft:mycelium to stop grass spreading and dying, bonemeal still works", "Read at startup only, a change needs a restart"));
+            section.set("skipZeroMovement", this.skipZeroMovement);
+            section.setComments("skipZeroMovement", List.of("Entity moves with a zero delta and an unchanged bounding box skip collision, and only reset the collision and ground flags as a zero move would"));
             section.set("fastActivationRange", this.fastActivationRange);
             section.setComments("fastActivationRange", List.of("Entity activation looks up nearby players in a grid once per ticking entity instead of collecting every entity around each player, with the same result"));
+            section.set("inWallCheckInterval", this.inWallCheckInterval);
+            section.setComments("inWallCheckInterval", List.of("Suffocation is checked every this many ticks instead of every tick, and only when the entity could take the damage", "Suffocation damage can land up to this many ticks later, 1 keeps the vanilla check"));
             section.set("skipUnusedSpawnState", this.skipUnusedSpawnState);
             section.setComments("skipUnusedSpawnState", List.of("Vanilla mob counting for natural spawning is skipped on ticks where natural spawning cannot run, the mobcaps command then shows no counts for that world"));
             section.set("cacheDespawnDistance", this.cacheDespawnDistance);
@@ -203,8 +229,20 @@ public final class CartridgeGlobalConfig {
             section.setComments("inactiveIdleMobs", List.of("Mobs that hover or fly and mobs walking on the ground can go inactive outside their activation range, where vanilla keeps them active for not being on the ground or for moving", "Effects that are infinite, last over 20 minutes or are Invisibility no longer keep a mob active"));
             section.set("cacheDryFluidChecks", this.cacheDryFluidChecks);
             section.setComments("cacheDryFluidChecks", List.of("Needs cacheFluidCheckChunk and sectionCellMasks", "An entity whose last fluid check found no fluid skips the chunk lookups while it stays in the same chunk section and no fluid block in that section changed", "A plugin that replaces section objects or writes palette storage directly is seen up to 20 ticks late"));
+            section.set("skipRestingMobMoves", this.skipRestingMobMoves);
+            section.setComments("skipRestingMobMoves", List.of("Ground mobs standing still on a block skip the collision, supporting block and block friction lookups of their move while their box, velocity and supporting block stay the same, and redo the full move at least every 20 ticks", "Mobs that can fly or have no gravity keep the vanilla move", "Another block changing under a resting mob, or a fluid placed into it during the same tick, is seen up to 20 ticks or 1 tick late"));
+            section.set("idlePushCheckInterval", this.idlePushCheckInterval);
+            section.setComments("idlePushCheckInterval", List.of("Ground mobs that have not moved since their last push check found nothing to push look again every this many ticks instead of every tick, 1 keeps the vanilla check", "A mob that walks into one of them still pushes both, so the resting mob only misses its own half of the first push, and one moved in by a plugin or carried by something that does not push is pushed up to this many ticks later", "Mobs that can fly or have no gravity check every tick"));
             section.set("skipInertWaterAndTripwireCells", this.skipInertWaterAndTripwireCells);
             section.setComments("skipInertWaterAndTripwireCells", List.of("Needs skipInsideBlockChecksWithoutEffects and sectionCellMasks", "Non player entities that are not burning also skip the inside block check next to water, whose only effect is putting out fire, and next to tripwire while tripwire updates are disabled and no tripwire state fires EntityInsideBlockEvent, with the same result", "Entity classes that override collidedWithFluid or the fire tick methods keep the full check near water"));
+            section.set("mirrorEntityDataFields", this.mirrorEntityDataFields);
+            section.setComments("mirrorEntityDataFields", List.of("Health, no gravity and the shared entity flags are read from a plain field that every entity data write keeps in step, instead of from the entity data, with the same result"));
+            section.set("skipIdleFrostChecks", this.skipIdleFrostChecks);
+            section.setComments("skipIdleFrostChecks", List.of("Entities that are not freezing and have no powder snow slowdown of their own skip the slowdown checks and the block read below them", "A minecraft:powder_snow movement speed modifier added by a command or a plugin is then only removed while the entity is freezing"));
+            section.set("pushCandidateLists", this.pushCandidateLists);
+            section.setComments("pushCandidateLists", List.of("Entity pushing only looks at entities whose class can be pushable, so items, XP orbs, displays and other entities that never push are left out of the scan, with the same result"));
+            section.set("neverPushableClasses", this.neverPushableClasses);
+            section.setComments("neverPushableClasses", List.of("Plugin entity classes, by exact class name, that are never pushable although they override isPushable, such as com.ticxo.modelengine.v26_3.entity.hitbox.HitboxEntityImpl", "Read at startup only, a change needs a restart"));
         }
     }
 

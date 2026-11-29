@@ -1,0 +1,165 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Sun, 8 Nov 2026 08:35:43 +0100
+Subject: [PATCH] Entity push checks
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/ChunkEntitySlices.java b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/ChunkEntitySlices.java
+index 5b7ed8e5067683143c99473a126e17baa531903c..3665065db271cb2808dcc49df5c8a4f052da2913 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/ChunkEntitySlices.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/ChunkEntitySlices.java
+@@ -49,6 +49,7 @@ public final class ChunkEntitySlices {
+ 
+     private final EntityCollectionBySection allEntities;
+     private final EntityCollectionBySection hardCollidingEntities;
++    private final EntityCollectionBySection cartridge$pushCandidates; // Cartridge - Push candidate lists
+     private final Reference2ObjectOpenHashMap<Class<? extends Entity>, EntityCollectionBySection> entitiesByClass;
+     private final Reference2ObjectOpenHashMap<EntityType<?>, EntityCollectionBySection> entitiesByType;
+     private final EntityList entities = new EntityList();
+@@ -76,6 +77,7 @@ public final class ChunkEntitySlices {
+ 
+         this.allEntities = new EntityCollectionBySection(this);
+         this.hardCollidingEntities = new EntityCollectionBySection(this);
++        this.cartridge$pushCandidates = new EntityCollectionBySection(this); // Cartridge - Push candidate lists
+         this.entitiesByClass = new Reference2ObjectOpenHashMap<>();
+         this.entitiesByType = new Reference2ObjectOpenHashMap<>();
+ 
+@@ -269,6 +271,11 @@ public final class ChunkEntitySlices {
+         if (((ChunkSystemEntity)entity).moonrise$isHardColliding()) {
+             this.hardCollidingEntities.addEntity(entity, sectionIndex);
+         }
++        // Cartridge start - Push candidate lists, kept whatever the toggle so it can be turned on live
++        if (com.mineinabyss.cartridge.perf.PushCandidates.mayBePushable(entity.getClass())) {
++            this.cartridge$pushCandidates.addEntity(entity, sectionIndex);
++        }
++        // Cartridge end - Push candidate lists
+ 
+         for (final Iterator<Reference2ObjectMap.Entry<Class<? extends Entity>, EntityCollectionBySection>> iterator =
+              this.entitiesByClass.reference2ObjectEntrySet().fastIterator(); iterator.hasNext();) {
+@@ -303,6 +310,11 @@ public final class ChunkEntitySlices {
+         if (((ChunkSystemEntity)entity).moonrise$isHardColliding()) {
+             this.hardCollidingEntities.removeEntity(entity, sectionIndex);
+         }
++        // Cartridge start - Push candidate lists
++        if (com.mineinabyss.cartridge.perf.PushCandidates.mayBePushable(entity.getClass())) {
++            this.cartridge$pushCandidates.removeEntity(entity, sectionIndex);
++        }
++        // Cartridge end - Push candidate lists
+ 
+         for (final Iterator<Reference2ObjectMap.Entry<Class<? extends Entity>, EntityCollectionBySection>> iterator =
+              this.entitiesByClass.reference2ObjectEntrySet().fastIterator(); iterator.hasNext();) {
+@@ -327,6 +339,12 @@ public final class ChunkEntitySlices {
+         this.allEntities.getEntities(except, box, into, predicate);
+     }
+ 
++    // Cartridge start - Push candidate lists, removal keeps list order so candidates come in the same order as in allEntities
++    public void cartridge$getPushCandidates(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate) {
++        this.cartridge$pushCandidates.getEntities(except, box, into, predicate);
++    }
++    // Cartridge end - Push candidate lists
++
+ 
+     public boolean getEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate,
+                                final int maxCount) {
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
+index 99b5026d8dfa9668caf15e9ae27619d9d433b441..76716b352a59d0b7f212ed77a54d790db14f6345 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
+@@ -607,6 +607,47 @@ public abstract class EntityLookup implements LevelEntityGetter<Entity> {
+         }
+     }
+ 
++    // Cartridge start - Push candidate lists
++    public void cartridge$getPushCandidates(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate) {
++        final int minChunkX = (Mth.floor(box.minX) - 2) >> 4;
++        final int minChunkZ = (Mth.floor(box.minZ) - 2) >> 4;
++        final int maxChunkX = (Mth.floor(box.maxX) + 2) >> 4;
++        final int maxChunkZ = (Mth.floor(box.maxZ) + 2) >> 4;
++
++        final int minRegionX = minChunkX >> REGION_SHIFT;
++        final int minRegionZ = minChunkZ >> REGION_SHIFT;
++        final int maxRegionX = maxChunkX >> REGION_SHIFT;
++        final int maxRegionZ = maxChunkZ >> REGION_SHIFT;
++
++        for (int currRegionZ = minRegionZ; currRegionZ <= maxRegionZ; ++currRegionZ) {
++            final int minZ = currRegionZ == minRegionZ ? minChunkZ & REGION_MASK : 0;
++            final int maxZ = currRegionZ == maxRegionZ ? maxChunkZ & REGION_MASK : REGION_MASK;
++
++            for (int currRegionX = minRegionX; currRegionX <= maxRegionX; ++currRegionX) {
++                final ChunkSlicesRegion region = this.getRegion(currRegionX, currRegionZ);
++
++                if (region == null) {
++                    continue;
++                }
++
++                final int minX = currRegionX == minRegionX ? minChunkX & REGION_MASK : 0;
++                final int maxX = currRegionX == maxRegionX ? maxChunkX & REGION_MASK : REGION_MASK;
++
++                for (int currZ = minZ; currZ <= maxZ; ++currZ) {
++                    for (int currX = minX; currX <= maxX; ++currX) {
++                        final ChunkEntitySlices chunk = region.get(currX | (currZ << REGION_SHIFT));
++                        if (chunk == null || !chunk.status.isOrAfter(FullChunkStatus.FULL)) {
++                            continue;
++                        }
++
++                        chunk.cartridge$getPushCandidates(except, box, into, predicate);
++                    }
++                }
++            }
++        }
++    }
++    // Cartridge end - Push candidate lists
++
+     public void getHardCollidingEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate) {
+         final int minChunkX = (Mth.floor(box.minX) - 2) >> 4;
+         final int minChunkZ = (Mth.floor(box.minZ) - 2) >> 4;
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 653592c840b48de5370ff5f2ef2f044b98b30796..370f3ebcb600c2450d9dcf8d8ac8fe490b9ebe56 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -4104,10 +4104,23 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         return this.isCollidable(this.level().paperConfig().collisions.fixClimbingBypassingCrammingRule);
+     }
+ 
++    // Cartridge start - Fast pushable check
++    // Moonrise updates the status stored on the entity together with its chunk holder and whenever the entity changes chunk
++    private boolean cartridge$isPositionEntityTicking(final ServerLevel level) {
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.fastPushableCheck) {
++            final net.minecraft.server.level.FullChunkStatus status = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)this).moonrise$getChunkStatus();
++            if (status != null) {
++                return status.isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING);
++            }
++        }
++        return level.isPositionEntityTicking(this.blockPosition());
++    }
++    // Cartridge end - Fast pushable check
++
+     @Override
+     public boolean isCollidable(boolean ignoreClimbing) {
+         // Paper end - Climbing should not bypass cramming gamerule
+-        return (this.isAlwaysTicking() || !(this.level() instanceof ServerLevel level && !level.isPositionEntityTicking(this.blockPosition())))
++        return (this.isAlwaysTicking() || !(this.level() instanceof ServerLevel level && !this.cartridge$isPositionEntityTicking(level))) // Cartridge - Fast pushable check
+             && this.isAlive()
+             && !this.isSpectator()
+             && this.collides // Paper - setCollidable API
+diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
+index 0449faa10258ece1a16795ed4bae31d6e877bb35..931d601a1ad8182271897543724ddcae2dc1b5e4 100644
+--- a/net/minecraft/world/level/Level.java
++++ b/net/minecraft/world/level/Level.java
+@@ -1908,6 +1908,16 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+     }
+ 
+     public List<Entity> getPushableEntities(final Entity pusher, final AABB boundingBox) {
++        // Cartridge start - Push candidate lists
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.pushCandidateLists) {
++            Profiler.get().incrementCounter("getEntities");
++            final Predicate<Entity> selector = EntitySelector.pushableBy(pusher);
++            final List<Entity> ret = new java.util.ArrayList<>();
++            ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemLevel)this).moonrise$getEntityLookup().cartridge$getPushCandidates(pusher, boundingBox, ret, selector);
++            ca.spottedleaf.moonrise.common.PlatformHooks.get().addToGetEntities((Level)(Object)this, pusher, boundingBox, selector, ret);
++            return ret;
++        }
++        // Cartridge end - Push candidate lists
+         return this.getEntities(pusher, boundingBox, EntitySelector.pushableBy(pusher));
+     }
+ 
