@@ -54,6 +54,7 @@ public final class BiomePreview {
     private static final Map<Identifier, Map<String, Change>> CHANGES = new ConcurrentHashMap<>();
     private static final Map<Identifier, Biome> PREVIEWS = new ConcurrentHashMap<>();
     private static final Set<UUID> PENDING_RESYNC = ConcurrentHashMap.newKeySet();
+    private static final java.util.concurrent.atomic.AtomicInteger VERSION = new java.util.concurrent.atomic.AtomicInteger();
 
     private BiomePreview() {
     }
@@ -62,6 +63,13 @@ public final class BiomePreview {
     }
 
     public record Entry(String property, List<String> path, @Nullable JsonElement value, boolean previewed) {
+    }
+
+    /**
+     * Changes whenever a preview is set or reset
+     */
+    public static int version() {
+        return VERSION.get();
     }
 
     public static @Nullable Biome preview(final Identifier id) {
@@ -120,6 +128,7 @@ public final class BiomePreview {
         changes.put(change.property(), change);
         PREVIEWS.put(id, build(id, changes));
         CHANGES.put(id, changes);
+        VERSION.incrementAndGet();
     }
 
     /**
@@ -132,6 +141,7 @@ public final class BiomePreview {
         if (property == null || (current.size() == 1 && current.containsKey(property))) {
             CHANGES.remove(id);
             PREVIEWS.remove(id);
+            VERSION.incrementAndGet();
             return true;
         }
         if (!current.containsKey(property)) return false;
@@ -139,6 +149,7 @@ public final class BiomePreview {
         changes.remove(property);
         PREVIEWS.put(id, build(id, changes));
         CHANGES.put(id, changes);
+        VERSION.incrementAndGet();
         return true;
     }
 

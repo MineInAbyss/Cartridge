@@ -1,0 +1,125 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 02:21:59 +0100
+Subject: [PATCH] Fast chunk packet write
+
+
+diff --git a/net/minecraft/network/FriendlyByteBuf.java b/net/minecraft/network/FriendlyByteBuf.java
+index 4f2bd2e89f683bbc148e49cc8262c9b1f4544031..37e7353e28fb0cb271660d73e8603b43dc2006cf 100644
+--- a/net/minecraft/network/FriendlyByteBuf.java
++++ b/net/minecraft/network/FriendlyByteBuf.java
+@@ -267,11 +267,38 @@ public class FriendlyByteBuf extends ByteBuf {
+     }
+ 
+     public static void writeFixedSizeLongArray(final ByteBuf output, final long[] longs) {
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.fastChunkPacketWrite && cartridge$writeLongsBulk(output, longs)) return; // Cartridge - Fast chunk packet write
+         for (long l : longs) {
+             output.writeLong(l);
+         }
+     }
+ 
++    // Cartridge start - Fast chunk packet write
++    private static final java.lang.invoke.VarHandle LONG_BIG_ENDIAN = java.lang.invoke.MethodHandles.byteArrayViewVarHandle(long[].class, java.nio.ByteOrder.BIG_ENDIAN);
++
++    // Returns false without writing when the buffer has no backing array, a swapped buffer still has one, so the byte order is checked too
++    public static boolean cartridge$writeLongsBulk(final ByteBuf output, final long[] longs) {
++        if (!output.hasArray() || output.order() != java.nio.ByteOrder.BIG_ENDIAN) {
++            return false;
++        }
++        if (longs.length == 0) {
++            return true;
++        }
++        final int bytes = Math.multiplyExact(longs.length, Long.BYTES);
++        // ensureWritable can replace the backing array, so the array and offsets are read after it
++        output.ensureWritable(bytes);
++        final byte[] array = output.array();
++        final int writerIndex = output.writerIndex();
++        int offset = output.arrayOffset() + writerIndex;
++        for (final long value : longs) {
++            LONG_BIG_ENDIAN.set(array, offset, value);
++            offset += Long.BYTES;
++        }
++        output.writerIndex(writerIndex + bytes);
++        return true;
++    }
++    // Cartridge end - Fast chunk packet write
++
+     public long[] readLongArray() {
+         return readLongArray(this);
+     }
+diff --git a/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java b/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
+index 06f0088b4bdbd86c5942d523889386a81764a240..4fc6b69300ce9103e4d90647481e1fc4163e0717 100644
+--- a/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
++++ b/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
+@@ -68,16 +68,33 @@ public class ClientboundLevelChunkPacketData {
+     }
+     public ClientboundLevelChunkPacketData(final LevelChunk levelChunk, final io.papermc.paper.antixray.ChunkPacketInfo<net.minecraft.world.level.block.state.BlockState> chunkPacketInfo) {
+         // Paper end - Anti-Xray - Add chunk packet info
++        // Cartridge start - Fast chunk packet write
++        final boolean fastWrite = com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.fastChunkPacketWrite;
++        if (fastWrite) {
++            this.heightmaps = new EnumMap<>(Heightmap.Types.class);
++            for (final Entry<Heightmap.Types, Heightmap> entry : levelChunk.getHeightmaps()) {
++                if (entry.getKey().sendToClient()) {
++                    this.heightmaps.put(entry.getKey(), entry.getValue().getRawData().clone());
++                }
++            }
++        } else {
+         this.heightmaps = levelChunk.getHeightmaps()
+             .stream()
+             .filter(entryx -> ((Heightmap.Types)entryx.getKey()).sendToClient())
+             .collect(Collectors.toMap(Entry::getKey, entryx -> (long[])((Heightmap)entryx.getValue()).getRawData().clone()));
++        }
++        // Anti-Xray keeps offsets into the final array, so it needs the pre-sized buffer
++        if (fastWrite && chunkPacketInfo == null) {
++            this.buffer = cartridge$writeSectionsWithoutSizePass(levelChunk.getSections());
++        } else {
+         this.buffer = new byte[calculateChunkSize(levelChunk)];
+         // Paper start - Anti-Xray - Add chunk packet info
+         if (chunkPacketInfo != null) {
+             chunkPacketInfo.setBuffer(this.buffer);
+         }
+         extractChunkData(new FriendlyByteBuf(this.getWriteBuffer()), levelChunk, chunkPacketInfo);
++        }
++        // Cartridge end - Fast chunk packet write
+         this.blockEntitiesData = Lists.newArrayList();
+         int totalTileEntities = 0; // Paper - Handle oversized block entities in chunks
+ 
+@@ -103,6 +120,37 @@ public class ClientboundLevelChunkPacketData {
+         this.blockEntitiesData = blockEntitiesData;
+     }
+ 
++    // Cartridge start - Fast chunk packet write
++    private static final int SCRATCH_INITIAL_BYTES = 64 * 1024;
++    // Threads that only build a chunk packet now and then, such as FAWE workers, should not keep a buffer grown by a tall or very varied chunk
++    private static final int SCRATCH_KEEP_BYTES = 1024 * 1024;
++    private static final ThreadLocal<ByteBuf[]> SCRATCH = ThreadLocal.withInitial(() -> new ByteBuf[1]);
++
++    public static byte[] cartridge$writeSectionsWithoutSizePass(final LevelChunkSection[] sections) {
++        final ByteBuf[] slot = SCRATCH.get();
++        ByteBuf scratch = slot[0];
++        // Taken out of the slot while in use, so a nested call allocates its own buffer
++        slot[0] = null;
++        if (scratch == null) {
++            scratch = Unpooled.buffer(SCRATCH_INITIAL_BYTES);
++        }
++        try {
++            scratch.clear();
++            final FriendlyByteBuf buffer = new FriendlyByteBuf(scratch);
++            int chunkSectionIndex = 0;
++            for (final LevelChunkSection section : sections) {
++                section.write(buffer, null, chunkSectionIndex);
++                chunkSectionIndex++;
++            }
++            return java.util.Arrays.copyOfRange(scratch.array(), scratch.arrayOffset(), scratch.arrayOffset() + scratch.writerIndex());
++        } finally {
++            if (scratch.capacity() <= SCRATCH_KEEP_BYTES) {
++                slot[0] = scratch;
++            }
++        }
++    }
++    // Cartridge end - Fast chunk packet write
++
+     private static int calculateChunkSize(final LevelChunk chunk) {
+         int total = 0;
+ 

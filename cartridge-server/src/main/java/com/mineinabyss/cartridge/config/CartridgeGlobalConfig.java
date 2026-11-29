@@ -131,6 +131,7 @@ public final class CartridgeGlobalConfig {
         public final boolean inactiveDistantOrbs;
         public final boolean cacheFluidCheckChunk;
         public final boolean fastPushableCheck;
+        public final boolean fastChunkPacketWrite;
         public final boolean skipInsideBlockChecksWithoutEffects;
         public final boolean nearbyPlayerLookup;
         public final boolean nearbyPlayerBroadcast;
@@ -142,6 +143,10 @@ public final class CartridgeGlobalConfig {
         public final boolean skipUnusedSpawnState;
         public final boolean cacheDespawnDistance;
         public final boolean sectionCellMasks;
+        public final boolean asyncProtocolSwitch;
+        public final boolean batchRecipeUnlockTriggers;
+        public final boolean cacheRegistrySync;
+        public final boolean lazyPacketSends;
         public final boolean inactiveIdleMobs;
         public final boolean cacheDryFluidChecks;
         public final boolean skipRestingMobMoves;
@@ -151,6 +156,7 @@ public final class CartridgeGlobalConfig {
         public final boolean skipIdleFrostChecks;
         public final boolean pushCandidateLists;
         public final List<String> neverPushableClasses;
+        public final boolean indexInventoryChangeTriggers;
         public final AsyncEntityTracker asyncEntityTracker;
 
         private Performance(final @Nullable ConfigurationSection section) {
@@ -161,6 +167,7 @@ public final class CartridgeGlobalConfig {
             this.inactiveDistantOrbs = section != null && section.getBoolean("inactiveDistantOrbs", false);
             this.cacheFluidCheckChunk = section != null && section.getBoolean("cacheFluidCheckChunk", false);
             this.fastPushableCheck = section != null && section.getBoolean("fastPushableCheck", false);
+            this.fastChunkPacketWrite = section != null && section.getBoolean("fastChunkPacketWrite", false);
             this.skipInsideBlockChecksWithoutEffects = section != null && section.getBoolean("skipInsideBlockChecksWithoutEffects", false);
             this.nearbyPlayerLookup = section != null && section.getBoolean("nearbyPlayerLookup", false);
             this.nearbyPlayerBroadcast = section != null && section.getBoolean("nearbyPlayerBroadcast", false);
@@ -172,6 +179,10 @@ public final class CartridgeGlobalConfig {
             this.skipUnusedSpawnState = section != null && section.getBoolean("skipUnusedSpawnState", false);
             this.cacheDespawnDistance = section != null && section.getBoolean("cacheDespawnDistance", false);
             this.sectionCellMasks = section != null && section.getBoolean("sectionCellMasks", false);
+            this.asyncProtocolSwitch = section != null && section.getBoolean("asyncProtocolSwitch", false);
+            this.batchRecipeUnlockTriggers = section != null && section.getBoolean("batchRecipeUnlockTriggers", false);
+            this.cacheRegistrySync = section != null && section.getBoolean("cacheRegistrySync", false);
+            this.lazyPacketSends = section != null && section.getBoolean("lazyPacketSends", false);
             this.inactiveIdleMobs = section != null && section.getBoolean("inactiveIdleMobs", false);
             this.cacheDryFluidChecks = section != null && section.getBoolean("cacheDryFluidChecks", false);
             this.skipRestingMobMoves = section != null && section.getBoolean("skipRestingMobMoves", false);
@@ -181,6 +192,7 @@ public final class CartridgeGlobalConfig {
             this.skipIdleFrostChecks = section != null && section.getBoolean("skipIdleFrostChecks", false);
             this.pushCandidateLists = section != null && section.getBoolean("pushCandidateLists", false);
             this.neverPushableClasses = section == null ? List.of() : List.copyOf(section.getStringList("neverPushableClasses"));
+            this.indexInventoryChangeTriggers = section != null && section.getBoolean("indexInventoryChangeTriggers", false);
         }
 
         private void warnMissingDependencies() {
@@ -209,6 +221,8 @@ public final class CartridgeGlobalConfig {
             section.setComments("cacheFluidCheckChunk", List.of("Entity fluid checks reuse the chunk they looked at last instead of looking it up every tick"));
             section.set("fastPushableCheck", this.fastPushableCheck);
             section.setComments("fastPushableCheck", List.of("Pushing checks read the chunk status the entity already stores instead of looking up its chunk holder"));
+            section.set("fastChunkPacketWrite", this.fastChunkPacketWrite);
+            section.setComments("fastChunkPacketWrite", List.of("Chunk packets write block data in bulk into a reused buffer instead of sizing it first and writing it one long at a time", "The section bytes are unchanged, heightmaps are written in a fixed order, and chunks with Anti-Xray keep the old path"));
             section.set("skipInsideBlockChecksWithoutEffects", this.skipInsideBlockChecksWithoutEffects);
             section.setComments("skipInsideBlockChecksWithoutEffects", List.of("Entity inside block checks are skipped when every chunk section they could touch holds no fluid and no block that reacts to entities inside it", "Players only skip while each of their enter_block advancement criteria names blocks that always stop the skip"));
             section.set("nearbyPlayerLookup", this.nearbyPlayerLookup);
@@ -231,6 +245,14 @@ public final class CartridgeGlobalConfig {
             section.setComments("cacheDespawnDistance", List.of("Needs optimizeMobDespawn", "Despawn checks skip the nearest player lookup while the mob and every player have moved too little since the last lookup to cross a despawn range", "Despawns, the despawn roll and the no action timer stay the same"));
             section.set("sectionCellMasks", this.sectionCellMasks);
             section.setComments("sectionCellMasks", List.of("Needs cacheFluidCheckChunk or skipInsideBlockChecksWithoutEffects, and speeds up whichever of them is on", "Entity fluid checks and skipInsideBlockChecksWithoutEffects look at which 4x4x4 block cells of a chunk section hold fluid or blocks with inside effects instead of the whole section, with the same result"));
+            section.set("asyncProtocolSwitch", this.asyncProtocolSwitch);
+            section.setComments("asyncProtocolSwitch", List.of("The main thread no longer waits for a connection's netty thread when a joining player switches between login, configuration and play", "A failed switch closes the connection instead of throwing on the main thread"));
+            section.set("batchRecipeUnlockTriggers", this.batchRecipeUnlockTriggers);
+            section.setComments("batchRecipeUnlockTriggers", List.of("Unlocking many recipes at once checks each recipe advancement criterion once against all of them instead of once per recipe", "The criteria are awarded after every recipe in the batch has been added instead of in between"));
+            section.set("cacheRegistrySync", this.cacheRegistrySync);
+            section.setComments("cacheRegistrySync", List.of("Joining players reuse the registry data packets built for the previous player with the same known packs instead of encoding every registry again", "Biome previews rebuild them, tags are still encoded for every player"));
+            section.set("lazyPacketSends", this.lazyPacketSends);
+            section.setComments("lazyPacketSends", List.of("Packets sent without a flush, which is every packet the tick sends to a player in play, are queued on the player's network thread without waking it", "The thread picks them up in the same order when the end of tick flush wakes it or when it is awake anyway"));
             section.set("inactiveIdleMobs", this.inactiveIdleMobs);
             section.setComments("inactiveIdleMobs", List.of("Mobs that hover or fly and mobs walking on the ground can go inactive outside their activation range, where vanilla keeps them active for not being on the ground or for moving", "Effects that are infinite, last over 20 minutes or are Invisibility no longer keep a mob active"));
             section.set("cacheDryFluidChecks", this.cacheDryFluidChecks);
@@ -249,6 +271,8 @@ public final class CartridgeGlobalConfig {
             section.setComments("pushCandidateLists", List.of("Entity pushing only looks at entities whose class can be pushable, so items, XP orbs, displays and other entities that never push are left out of the scan, with the same result"));
             section.set("neverPushableClasses", this.neverPushableClasses);
             section.setComments("neverPushableClasses", List.of("Plugin entity classes, by exact class name, that are never pushable although they override isPushable, such as com.ticxo.modelengine.v26_3.entity.hitbox.HitboxEntityImpl", "Read at startup only, a change needs a restart"));
+            section.set("indexInventoryChangeTriggers", this.indexInventoryChangeTriggers);
+            section.setComments("indexInventoryChangeTriggers", List.of("Inventory change advancement triggers only test criteria that can match the changed item"));
             this.asyncEntityTracker.write(section.createSection("asyncEntityTracker"));
             section.setComments("asyncEntityTracker", List.of(
                 "Splits entity tracking and movement packet work across worker threads",

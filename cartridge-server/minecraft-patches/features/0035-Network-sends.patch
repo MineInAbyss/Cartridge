@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 20:17:06 +0100
+Subject: [PATCH] Network sends
+
+
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index 20a479a61ff6ad3e677a75daca682ddbd0c915dd..aea4a568bd9772684dcab4722cff8457c92f5f88 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -313,6 +313,23 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+     }
+ 
+     private static void syncAfterConfigurationChange(final ChannelFuture future) {
++        // Cartridge start - Async protocol switch
++        // Reads stay paused and later sends queue behind the switch on the same event loop, so the caller does not have to wait for it
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.asyncProtocolSwitch && !future.channel().eventLoop().inEventLoop()) {
++            future.addListener((ChannelFutureListener) f -> {
++                if (f.isSuccess()) {
++                    return;
++                }
++                if (f.cause() instanceof ClosedChannelException) {
++                    LOGGER.info("Connection closed during protocol change");
++                } else {
++                    LOGGER.error("Protocol change failed, closing the connection", f.cause());
++                    f.channel().close();
++                }
++            });
++            return;
++        }
++        // Cartridge end
+         try {
+             future.syncUninterruptibly();
+         } catch (Exception e) {
+@@ -497,6 +514,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         this.sentPackets++;
+         if (this.channel.eventLoop().inEventLoop()) {
+             this.doSendPacket(packet, listener, flush);
++        // Cartridge start - Lazy packet sends
++        // An unflushed write cannot reach the socket before the flush that follows it on the same queue, so it does not need to wake the event loop
++        } else if (!flush && com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.lazyPacketSends && this.channel.eventLoop() instanceof io.netty.util.concurrent.SingleThreadEventExecutor executor) {
++            executor.lazyExecute(() -> this.doSendPacket(packet, listener, flush));
++        // Cartridge end - Lazy packet sends
+         } else {
+             this.channel.eventLoop().execute(() -> this.doSendPacket(packet, listener, flush));
+         }
+diff --git a/net/minecraft/server/network/config/SynchronizeRegistriesTask.java b/net/minecraft/server/network/config/SynchronizeRegistriesTask.java
+index 655ed9a8a99f772c702c423fddcb5d2751f73810..3b55f89583685ed1f17ad65dea848528341e13eb 100644
+--- a/net/minecraft/server/network/config/SynchronizeRegistriesTask.java
++++ b/net/minecraft/server/network/config/SynchronizeRegistriesTask.java
+@@ -32,8 +32,35 @@ public class SynchronizeRegistriesTask implements ConfigurationTask {
+         connection.accept(new ClientboundSelectKnownPacks(this.requestedPacks));
+     }
+ 
++    // Cartridge start - Cache synchronized registries
++    private record CachedRegistries(Set<KnownPack> packs, LayeredRegistryAccess<RegistryLayer> registries, int biomeVersion, List<ClientboundRegistryDataPacket> packets) {
++    }
++
++    // Only touched from the main thread, which runs configuration tasks
++    private static @org.jspecify.annotations.Nullable CachedRegistries cached;
++    // Cartridge end
++
+     private void sendRegistries(final Consumer<Packet<?>> connection, final Set<KnownPack> negotiatedPacks) {
+         DynamicOps<Tag> ops = this.registries.compositeAccess().createSerializationContext(NbtOps.INSTANCE);
++        // Cartridge start - Cache synchronized registries
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.cacheRegistrySync) {
++            final int biomeVersion = com.mineinabyss.cartridge.biome.BiomePreview.version();
++            CachedRegistries cache = cached;
++            if (cache == null || cache.registries() != this.registries || cache.biomeVersion() != biomeVersion || !cache.packs().equals(negotiatedPacks)) {
++                final List<ClientboundRegistryDataPacket> packets = new java.util.ArrayList<>();
++                RegistrySynchronization.packRegistries(
++                    ops,
++                    this.registries.getAccessFrom(RegistryLayer.WORLD),
++                    negotiatedPacks,
++                    (registryKey, entries) -> packets.add(new ClientboundRegistryDataPacket(registryKey, entries))
++                );
++                cached = cache = new CachedRegistries(Set.copyOf(negotiatedPacks), this.registries, biomeVersion, List.copyOf(packets));
++            }
++            cache.packets().forEach(connection);
++            connection.accept(new ClientboundUpdateTagsPacket(TagNetworkSerialization.serializeTagsToNetwork(this.registries)));
++            return;
++        }
++        // Cartridge end
+         RegistrySynchronization.packRegistries(
+             ops,
+             this.registries.getAccessFrom(RegistryLayer.WORLD),

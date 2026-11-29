@@ -1,0 +1,174 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 20:17:06 +0100
+Subject: [PATCH] Advancement trigger lookups
+
+
+diff --git a/net/minecraft/advancements/triggers/InventoryChangeTrigger.java b/net/minecraft/advancements/triggers/InventoryChangeTrigger.java
+index 399203f83bd406c748708987a7de2cb4b0e9ee4d..e577137aa6060dcb71c21a5a3583dca72430cb08 100644
+--- a/net/minecraft/advancements/triggers/InventoryChangeTrigger.java
++++ b/net/minecraft/advancements/triggers/InventoryChangeTrigger.java
+@@ -46,9 +46,49 @@ public class InventoryChangeTrigger extends SimpleCriterionTrigger<InventoryChan
+     private void trigger(
+         final ServerPlayer player, final Inventory inventory, final ItemStack changedItem, final int slotsFull, final int slotsEmpty, final int slotsOccupied
+     ) {
++        // Cartridge start - Index inventory change triggers
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.indexInventoryChangeTriggers) {
++            this.cartridge$triggerIndexed(player, inventory, changedItem, slotsFull, slotsEmpty, slotsOccupied);
++            return;
++        }
++        // Cartridge end - Index inventory change triggers
+         this.trigger(player, t -> t.matches(inventory, changedItem, slotsFull, slotsEmpty, slotsOccupied));
+     }
+ 
++    // Cartridge start - Index inventory change triggers
++    private void cartridge$triggerIndexed(
++        final ServerPlayer player, final Inventory inventory, final ItemStack changedItem, final int slotsFull, final int slotsEmpty, final int slotsOccupied
++    ) {
++        final net.minecraft.server.PlayerAdvancements advancements = player.getAdvancements();
++        final com.mineinabyss.cartridge.perf.InventoryChangeIndex<net.minecraft.server.PlayerAdvancements.TriggerInstanceKey> index = advancements.cartridge$inventoryIndex;
++        net.minecraft.world.level.storage.loot.LootContext playerContext = null;
++        List<net.minecraft.server.PlayerAdvancements.TriggerInstanceKey> matched = null;
++        for (int pass = 0; pass < 2; pass++) {
++            final java.util.Map<net.minecraft.server.PlayerAdvancements.TriggerInstanceKey, InventoryChangeTrigger.TriggerInstance> candidates = pass == 0
++                ? index.bucket(changedItem.isEmpty() ? null : changedItem.getItem())
++                : index.unindexed();
++            if (candidates == null) continue;
++            for (final java.util.Map.Entry<net.minecraft.server.PlayerAdvancements.TriggerInstanceKey, InventoryChangeTrigger.TriggerInstance> entry : candidates.entrySet()) {
++                final InventoryChangeTrigger.TriggerInstance instance = entry.getValue();
++                if (instance.matches(inventory, changedItem, slotsFull, slotsEmpty, slotsOccupied)) {
++                    final Optional<Holder<LootItemCondition>> predicate = instance.player();
++                    if (predicate.isEmpty() || predicate.get().value().test(playerContext = (playerContext == null ? net.minecraft.advancements.predicates.entity.EntityPredicate.createContext(player, player) : playerContext))) {
++                        if (matched == null) {
++                            matched = new java.util.ArrayList<>();
++                        }
++                        matched.add(entry.getKey());
++                    }
++                }
++            }
++        }
++        if (matched != null) {
++            for (final net.minecraft.server.PlayerAdvancements.TriggerInstanceKey criterion : matched) {
++                advancements.award(criterion.advancement(), criterion.criterion());
++            }
++        }
++    }
++    // Cartridge end - Index inventory change triggers
++
+     public record TriggerInstance(
+         @Override Optional<Holder<LootItemCondition>> player, InventoryChangeTrigger.TriggerInstance.Slots slots, List<ItemPredicate> items
+     ) implements SimpleCriterionTrigger.SimpleInstance {
+diff --git a/net/minecraft/advancements/triggers/RecipeUnlockedTrigger.java b/net/minecraft/advancements/triggers/RecipeUnlockedTrigger.java
+index 57302c30a4126c8fc7fe0fc4327d05a7cc3ba063..4610ac43e5fd2f914ab6fad853df63e463c4db04 100644
+--- a/net/minecraft/advancements/triggers/RecipeUnlockedTrigger.java
++++ b/net/minecraft/advancements/triggers/RecipeUnlockedTrigger.java
+@@ -20,6 +20,12 @@ public class RecipeUnlockedTrigger extends SimpleCriterionTrigger<RecipeUnlocked
+         this.trigger(player, t -> t.matches(recipe));
+     }
+ 
++    // Cartridge start - Batch recipe unlock triggers
++    public void cartridge$triggerAll(final ServerPlayer player, final java.util.Set<net.minecraft.resources.ResourceKey<Recipe<?>>> recipes) {
++        this.trigger(player, t -> t.cartridge$matchesAny(recipes));
++    }
++    // Cartridge end - Batch recipe unlock triggers
++
+     public static Criterion<RecipeUnlockedTrigger.TriggerInstance> unlocked(final Holder<Recipe<?>> recipe) {
+         return unlocked(HolderSet.direct(recipe));
+     }
+@@ -41,5 +47,15 @@ public class RecipeUnlockedTrigger extends SimpleCriterionTrigger<RecipeUnlocked
+         public boolean matches(final RecipeHolder<?> recipe) {
+             return this.recipes.stream().anyMatch(holder -> holder.is(recipe.id()));
+         }
++
++        // Cartridge start - Batch recipe unlock triggers
++        public boolean cartridge$matchesAny(final java.util.Set<net.minecraft.resources.ResourceKey<Recipe<?>>> recipes) {
++            for (final Holder<Recipe<?>> holder : this.recipes) {
++                final Optional<net.minecraft.resources.ResourceKey<Recipe<?>>> key = holder.unwrapKey();
++                if (key.isPresent() && recipes.contains(key.get())) return true;
++            }
++            return false;
++        }
++        // Cartridge end - Batch recipe unlock triggers
+     }
+ }
+diff --git a/net/minecraft/server/PlayerAdvancements.java b/net/minecraft/server/PlayerAdvancements.java
+index a803ac798616d7917c4ffaa9d5e2ba368af286aa..956e207c9674906cf396181c8696ba7eb7470c3d 100644
+--- a/net/minecraft/server/PlayerAdvancements.java
++++ b/net/minecraft/server/PlayerAdvancements.java
+@@ -61,6 +61,7 @@ public class PlayerAdvancements {
+     private boolean isFirstPacket = true;
+     private final Codec<PlayerAdvancements.Data> codec;
+     private final Map<CriterionTrigger<?>, Map<PlayerAdvancements.TriggerInstanceKey, ? extends CriterionTriggerInstance>> activeTriggers = new IdentityHashMap<>();
++    public final com.mineinabyss.cartridge.perf.InventoryChangeIndex<PlayerAdvancements.TriggerInstanceKey> cartridge$inventoryIndex = new com.mineinabyss.cartridge.perf.InventoryChangeIndex<>(); // Cartridge - Index inventory change triggers
+     // Cartridge start - Cache enter block criteria check
+     private int cartridge$listenerVersion;
+     public int cartridge$enterBlockCheckedVersion = -1;
+@@ -89,6 +90,7 @@ public class PlayerAdvancements {
+ 
+     public void clearTriggers() {
+         this.activeTriggers.clear();
++        this.cartridge$inventoryIndex.clear(); // Cartridge - Index inventory change triggers
+         this.cartridge$listenerVersion++; // Cartridge - Cache enter block criteria check
+     }
+ 
+@@ -352,7 +354,15 @@ public class PlayerAdvancements {
+     }
+ 
+     private <T extends CriterionTriggerInstance> void addListener(final Criterion<T> typeAndInstance, final PlayerAdvancements.TriggerInstanceKey criterion) {
+-        this.getOrCreateTriggerMapForType(typeAndInstance.trigger()).put(criterion, typeAndInstance.triggerInstance());
++        // Cartridge start - Index inventory change triggers
++        final T previous = this.getOrCreateTriggerMapForType(typeAndInstance.trigger()).put(criterion, typeAndInstance.triggerInstance());
++        if (typeAndInstance.trigger() == net.minecraft.advancements.triggers.CriteriaTriggers.INVENTORY_CHANGED) {
++            if (previous != null) {
++                this.cartridge$inventoryIndex.remove(criterion, (net.minecraft.advancements.triggers.InventoryChangeTrigger.TriggerInstance)previous);
++            }
++            this.cartridge$inventoryIndex.add(criterion, (net.minecraft.advancements.triggers.InventoryChangeTrigger.TriggerInstance)typeAndInstance.triggerInstance());
++        }
++        // Cartridge end - Index inventory change triggers
+         this.cartridge$listenerVersion++; // Cartridge - Cache enter block criteria check
+     }
+ 
+@@ -363,7 +373,12 @@ public class PlayerAdvancements {
+     private <T extends CriterionTriggerInstance> void removeListener(final CriterionTrigger<T> type, final PlayerAdvancements.TriggerInstanceKey criterion) {
+         Map<PlayerAdvancements.TriggerInstanceKey, T> map = this.getTriggerMapForType(type);
+         if (map != null) {
+-            map.remove(criterion);
++            // Cartridge start - Index inventory change triggers
++            final T removed = map.remove(criterion);
++            if (removed != null && type == net.minecraft.advancements.triggers.CriteriaTriggers.INVENTORY_CHANGED) {
++                this.cartridge$inventoryIndex.remove(criterion, (net.minecraft.advancements.triggers.InventoryChangeTrigger.TriggerInstance)removed);
++            }
++            // Cartridge end - Index inventory change triggers
+             this.cartridge$listenerVersion++; // Cartridge - Cache enter block criteria check
+             if (map.isEmpty()) {
+                 this.activeTriggers.remove(type);
+diff --git a/net/minecraft/stats/ServerRecipeBook.java b/net/minecraft/stats/ServerRecipeBook.java
+index ac3fbaf20c3ed8ca981c9071f1bf95f2ad169f85..4a6b23f4c30ce9590b472fede86f8a0c62c96cba 100644
+--- a/net/minecraft/stats/ServerRecipeBook.java
++++ b/net/minecraft/stats/ServerRecipeBook.java
+@@ -60,6 +60,7 @@ public class ServerRecipeBook extends RecipeBook {
+ 
+     public int addRecipes(final Collection<RecipeHolder<?>> recipes, final ServerPlayer player) {
+         List<ClientboundRecipeBookAddPacket.Entry> recipesToAdd = new ArrayList<>();
++        final java.util.Set<ResourceKey<Recipe<?>>> unlocked = com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.batchRecipeUnlockTriggers ? new java.util.HashSet<>() : null; // Cartridge - Batch recipe unlock triggers
+ 
+         for (RecipeHolder<?> recipe : recipes) {
+             ResourceKey<Recipe<?>> id = recipe.id();
+@@ -74,9 +75,16 @@ public class ServerRecipeBook extends RecipeBook {
+                     .displaysForRecipe(
+                         id, display -> recipesToAdd.add(new ClientboundRecipeBookAddPacket.Entry(display, event.shouldShowNotification(), true)) // Paper - set notification from the event
+                     );
+-                CriteriaTriggers.RECIPE_UNLOCKED.trigger(player, recipe);
++                // Cartridge start - Batch recipe unlock triggers
++                if (unlocked != null) {
++                    unlocked.add(id);
++                } else {
++                    CriteriaTriggers.RECIPE_UNLOCKED.trigger(player, recipe);
++                }
++                // Cartridge end - Batch recipe unlock triggers
+             }
+         }
++        if (unlocked != null && !unlocked.isEmpty()) CriteriaTriggers.RECIPE_UNLOCKED.cartridge$triggerAll(player, unlocked); // Cartridge - Batch recipe unlock triggers
+ 
+         if (!recipesToAdd.isEmpty() && player.connection != null) { // SPIGOT-4478 during PlayerLoginEvent
+             player.connection.send(new ClientboundRecipeBookAddPacket(recipesToAdd, false));
