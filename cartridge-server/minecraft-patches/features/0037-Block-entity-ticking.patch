@@ -1,0 +1,619 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Thu, 5 Nov 2026 20:09:03 +0100
+Subject: [PATCH] Block entity ticking
+
+
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index beb001b2732a96d9aea0c2d50b8094cb001769da..d8fd96f7711587f24692981f1a85ce954dc6cbc6 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -2564,12 +2564,21 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+             );
+     }
+ 
++    // Cartridge start - Block entity ticking
++    private @Nullable WorldBorder cartridge$worldBorder;
++
+     @Override
+     public WorldBorder getWorldBorder() {
++        final WorldBorder cached = this.cartridge$worldBorder;
++        if (cached != null && com.mineinabyss.cartridge.perf.BlockEntityTicking.gateEnabled) {
++            return cached;
++        }
+         WorldBorder worldBorder = this.getDataStorage().computeIfAbsent(WorldBorder.TYPE);
+         worldBorder.applyInitialSettings(this.levelData.getGameTime());
++        this.cartridge$worldBorder = worldBorder;
+         return worldBorder;
+     }
++    // Cartridge end - Block entity ticking
+ 
+     @Override
+     public RecipeManager recipeAccess() {
+diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
+index 931d601a1ad8182271897543724ddcae2dc1b5e4..d3cf7328d0427a0979207b18a6801d42b81052e4 100644
+--- a/net/minecraft/world/level/Level.java
++++ b/net/minecraft/world/level/Level.java
+@@ -1495,6 +1495,12 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+ 
+         // Paper - Fix MC-117075 use removeAll - remove iterator in favour of indexed for loop, ensuring compile error if something uses iter incorrectly
+         boolean tickBlockEntities = this.tickRateManager().runsNormally();
++        // Cartridge start - Block entity ticking
++        com.mineinabyss.cartridge.perf.BlockEntityTicking.refresh();
++        final boolean cartridge$gate = com.mineinabyss.cartridge.perf.BlockEntityTicking.gateEnabled;
++        final boolean cartridge$sleep = com.mineinabyss.cartridge.perf.BlockEntityTicking.sleepEnabled;
++        final boolean cartridge$verify = com.mineinabyss.cartridge.perf.BlockEntityTicking.verify;
++        // Cartridge end - Block entity ticking
+ 
+         int tickedEntities = 0; // Paper - rewrite chunk system
+         // Paper start - Fix MC-117075 use removeAll
+@@ -1503,9 +1509,15 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+         for (int tickerIndex = 0; tickerIndex < this.blockEntityTickers.size(); tickerIndex++) {
+             final TickingBlockEntity ticker = this.blockEntityTickers.get(tickerIndex);
+         // Paper end - Fix MC-117075 use removeAll
++            // Cartridge start - Block entity ticking
++            if (cartridge$sleep && ticker instanceof net.minecraft.world.level.chunk.LevelChunk.RebindableTickingBlockEntityWrapper wrapper && wrapper.cartridge$sleeping
++                && (!cartridge$verify || !com.mineinabyss.cartridge.perf.BlockEntityTicking.checkSleeper(wrapper))) {
++                continue;
++            }
++            // Cartridge end - Block entity ticking
+             if (ticker.isRemoved()) {
+                 toRemove.add(ticker); // Paper - Fix MC-117075 use removeAll
+-            } else if (tickBlockEntities && this.shouldTickBlocksAt(ticker.getPos())) {
++            } else if (tickBlockEntities && (cartridge$gate ? ticker.cartridge$shouldTick(this) : this.shouldTickBlocksAt(ticker.getPos()))) { // Cartridge - Block entity ticking
+                 ticker.tick();
+                 // Paper start - rewrite chunk system
+                 if ((++tickedEntities & 7) == 0) {
+@@ -1515,7 +1527,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+             }
+         }
+ 
+-        this.blockEntityTickers.removeAll(toRemove); // Paper - Fix MC-117075 use removeAll
++        if (!cartridge$gate || toRemove.size() > 1) this.blockEntityTickers.removeAll(toRemove); // Paper - Fix MC-117075 use removeAll // Cartridge - Block entity ticking
+         this.tickingBlockEntities = false;
+     }
+ 
+diff --git a/net/minecraft/world/level/block/Block.java b/net/minecraft/world/level/block/Block.java
+index 1b89d481168347f8edd078a8ac190b38a4390a6f..6c7dbf976fea729729f88d5dce6e8345cb3e543f 100644
+--- a/net/minecraft/world/level/block/Block.java
++++ b/net/minecraft/world/level/block/Block.java
+@@ -78,6 +78,10 @@ import org.slf4j.Logger;
+ public class Block extends BlockBehaviour implements ItemLike {
+     private static final Logger LOGGER = LogUtils.getLogger();
+     private final Holder.Reference<Block> builtInRegistryHolder = BuiltInRegistries.BLOCK.createIntrusiveHolder(this);
++    // Cartridge start - Block entity ticking
++    public net.minecraft.world.level.block.entity.@Nullable BlockEntityType<?> cartridge$blockEntityType;
++    public boolean cartridge$sharedBlockEntityType;
++    // Cartridge end - Block entity ticking
+     public static final IdMapper<BlockState> BLOCK_STATE_REGISTRY = new IdMapper<>();
+     private static final LoadingCache<VoxelShape, Boolean> SHAPE_FULL_BLOCK_CACHE = CacheBuilder.newBuilder()
+         .maximumSize(512L)
+diff --git a/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java b/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java
+index f72a3c3a0a7a012608a1748388dec651ca813da0..e90df5849de15944c6ffcab96039fce15edd70e4 100644
+--- a/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java
+@@ -89,6 +89,7 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
+ 
+         @Override
+         public void set(final int dataId, final int value) {
++            AbstractFurnaceBlockEntity.this.cartridge$wake(); // Cartridge - Block entity ticking
+             switch (dataId) {
+                 case 0:
+                     AbstractFurnaceBlockEntity.this.litTimeRemaining = value;
+@@ -284,8 +285,16 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
+         if (changed) {
+             setChanged(level, pos, state);
+         }
++        entity.cartridge$sleepIfIdle(); // Cartridge - Block entity ticking
+     }
+ 
++    // Cartridge start - Block entity ticking
++    @Override
++    public boolean cartridge$idle() {
++        return this.litTimeRemaining <= 0 && this.cookingTimer <= 0 && (this.items.get(0).isEmpty() || this.items.get(1).isEmpty());
++    }
++    // Cartridge end - Block entity ticking
++
+     private static void consumeFuel(final ServerLevel level, final BlockPos pos, final NonNullList<ItemStack> items, final ItemStack fuel) {
+         Item fuelItem = fuel.getItem();
+         ItemStackTemplate remainder = fuelItem.getCraftingRemainder();
+@@ -417,11 +426,13 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
+ 
+     @Override
+     protected void setItems(final NonNullList<ItemStack> items) {
++        this.cartridge$wake(); // Cartridge - Block entity ticking
+         this.items = items;
+     }
+ 
+     @Override
+     public void setItem(final int slot, final ItemStack itemStack) {
++        this.cartridge$wake(); // Cartridge - Block entity ticking
+         ItemStack oldStack = this.items.get(slot);
+         boolean same = !itemStack.isEmpty() && ItemStack.isSameItemSameComponents(oldStack, itemStack);
+         this.items.set(slot, itemStack);
+diff --git a/net/minecraft/world/level/block/entity/BaseContainerBlockEntity.java b/net/minecraft/world/level/block/entity/BaseContainerBlockEntity.java
+index c2f8479eef826efca3ed2993973b2cfc2c51ed00..c9781e5163feb116cd9a87dd33661fa0f12134d3 100644
+--- a/net/minecraft/world/level/block/entity/BaseContainerBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/BaseContainerBlockEntity.java
+@@ -124,6 +124,7 @@ public abstract class BaseContainerBlockEntity extends BlockEntity implements Co
+ 
+     @Override
+     public ItemStack removeItemNoUpdate(final int slot) {
++        this.cartridge$wake(); // Cartridge - Block entity ticking
+         return ContainerHelper.takeItem(this.getItems(), slot);
+     }
+ 
+@@ -141,6 +142,7 @@ public abstract class BaseContainerBlockEntity extends BlockEntity implements Co
+ 
+     @Override
+     public void clearContent() {
++        this.cartridge$wake(); // Cartridge - Block entity ticking
+         this.getItems().clear();
+     }
+ 
+diff --git a/net/minecraft/world/level/block/entity/BeehiveBlockEntity.java b/net/minecraft/world/level/block/entity/BeehiveBlockEntity.java
+index c91631e7544dd913e03e5c46d85f0250389d4082..94b2d8fd096af28a1e07c38c5a838020dd9961ed 100644
+--- a/net/minecraft/world/level/block/entity/BeehiveBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/BeehiveBlockEntity.java
+@@ -202,6 +202,7 @@ public class BeehiveBlockEntity extends BlockEntity {
+     }
+ 
+     public void storeBee(final BeehiveBlockEntity.Occupant occupant) {
++        this.cartridge$wake(); // Cartridge - Block entity ticking
+         this.stored.add(new BeehiveBlockEntity.BeeData(occupant));
+     }
+ 
+@@ -336,8 +337,16 @@ public class BeehiveBlockEntity extends BlockEntity {
+             double z = blockPos.getZ() + 0.5;
+             level.playSound(null, x, y, z, SoundEvents.BEEHIVE_WORK, SoundSource.BLOCKS, 1.0F, 1.0F);
+         }
++        entity.cartridge$sleepIfIdle(); // Cartridge - Block entity ticking
+     }
+ 
++    // Cartridge start - Block entity ticking
++    @Override
++    public boolean cartridge$idle() {
++        return this.stored.isEmpty();
++    }
++    // Cartridge end - Block entity ticking
++
+     @Override
+     protected void loadAdditional(final ValueInput input) {
+         super.loadAdditional(input);
+diff --git a/net/minecraft/world/level/block/entity/BlockEntity.java b/net/minecraft/world/level/block/entity/BlockEntity.java
+index 37f5c96a0b00f56b06b04d4fa8f5562ee6055865..b025fcb3cb1ca42aed9ce48491a7b5bfa1b10e3d 100644
+--- a/net/minecraft/world/level/block/entity/BlockEntity.java
++++ b/net/minecraft/world/level/block/entity/BlockEntity.java
+@@ -53,6 +53,30 @@ public abstract class BlockEntity implements DebugValueSource, TypedInstance<Blo
+     private BlockState blockState;
+     private DataComponentMap components = DataComponentMap.EMPTY;
+     public boolean real = true; // Paper - mark block entities that aren't actually in the level
++    // Cartridge start - Block entity ticking
++    public net.minecraft.world.level.chunk.LevelChunk.@Nullable RebindableTickingBlockEntityWrapper cartridge$ticker;
++
++    public final void cartridge$wake() {
++        final net.minecraft.world.level.chunk.LevelChunk.RebindableTickingBlockEntityWrapper ticker = this.cartridge$ticker;
++        if (ticker != null) {
++            ticker.cartridge$sleeping = false;
++        }
++    }
++
++    /**
++     * True only when the next tick of this block entity's own ticker provably does nothing
++     */
++    public boolean cartridge$idle() {
++        return false;
++    }
++
++    public final void cartridge$sleepIfIdle() {
++        final net.minecraft.world.level.chunk.LevelChunk.RebindableTickingBlockEntityWrapper ticker = this.cartridge$ticker;
++        if (com.mineinabyss.cartridge.perf.BlockEntityTicking.sleepEnabled && ticker != null && ticker.cartridge$blockEntity == this && !this.remove && this.cartridge$idle()) {
++            ticker.cartridge$sleeping = true;
++        }
++    }
++    // Cartridge end - Block entity ticking
+ 
+     public BlockEntity(final BlockEntityType<?> type, final BlockPos worldPosition, final BlockState blockState) {
+         this.type = type;
+@@ -111,11 +135,13 @@ public abstract class BlockEntity implements DebugValueSource, TypedInstance<Blo
+     }
+ 
+     public final void loadWithComponents(final ValueInput input) {
++        this.cartridge$wake(); // Cartridge - Block entity ticking
+         this.loadAdditional(input);
+         this.components = input.read("components", DataComponentMap.CODEC).orElse(DataComponentMap.EMPTY);
+     }
+ 
+     public final void loadCustomOnly(final ValueInput input) {
++        this.cartridge$wake(); // Cartridge - Block entity ticking
+         this.loadAdditional(input);
+     }
+ 
+@@ -210,6 +236,7 @@ public abstract class BlockEntity implements DebugValueSource, TypedInstance<Blo
+     }
+ 
+     public void setChanged() {
++        this.cartridge$wake(); // Cartridge - Block entity ticking
+         if (this.level != null && this.real) { // Paper - don't broadcast for fake block entities
+             if (ignoreBlockEntityUpdates) return; // Paper - Perf: Optimize Hoppers
+             setChanged(this.level, this.worldPosition, this.blockState);
+@@ -245,10 +272,12 @@ public abstract class BlockEntity implements DebugValueSource, TypedInstance<Blo
+ 
+     public void setRemoved() {
+         this.remove = true;
++        this.cartridge$wake(); // Cartridge - Block entity ticking
+     }
+ 
+     public void clearRemoved() {
+         this.remove = false;
++        this.cartridge$wake(); // Cartridge - Block entity ticking
+     }
+ 
+     public void preRemoveSideEffects(final BlockPos pos, final BlockState state) {
+@@ -289,6 +318,7 @@ public abstract class BlockEntity implements DebugValueSource, TypedInstance<Blo
+     public void setBlockState(final BlockState blockState) {
+         this.validateBlockState(blockState);
+         this.blockState = blockState;
++        this.cartridge$wake(); // Cartridge - Block entity ticking
+     }
+ 
+     protected void applyImplicitComponents(final DataComponentGetter components) {
+@@ -305,6 +335,7 @@ public abstract class BlockEntity implements DebugValueSource, TypedInstance<Blo
+ 
+     public final Set<DataComponentType<?>> applyComponentsSet(final DataComponentMap prototype, final DataComponentPatch patch) {
+         // CraftBukkit end
++        this.cartridge$wake(); // Cartridge - Block entity ticking
+         final Set<DataComponentType<?>> implicitComponents = new HashSet<>();
+         implicitComponents.add(DataComponents.BLOCK_ENTITY_DATA);
+         implicitComponents.add(DataComponents.BLOCK_STATE);
+@@ -349,6 +380,7 @@ public abstract class BlockEntity implements DebugValueSource, TypedInstance<Blo
+     }
+ 
+     public void setComponents(final DataComponentMap components) {
++        this.cartridge$wake(); // Cartridge - Block entity ticking
+         this.components = components;
+     }
+ 
+diff --git a/net/minecraft/world/level/block/entity/BlockEntityType.java b/net/minecraft/world/level/block/entity/BlockEntityType.java
+index 4c91a0cd674e23ae31e21ba7014fdbb15514cc45..016d3d93af6acf192469b948b3e9379cadc1d90d 100644
+--- a/net/minecraft/world/level/block/entity/BlockEntityType.java
++++ b/net/minecraft/world/level/block/entity/BlockEntityType.java
+@@ -17,6 +17,15 @@ public class BlockEntityType<T extends BlockEntity> {
+     public BlockEntityType(final BlockEntityType.BlockEntitySupplier<? extends T> factory, final Set<Block> validBlocks) {
+         this.factory = factory;
+         this.validBlocks = validBlocks;
++        // Cartridge start - Block entity ticking
++        for (final Block block : validBlocks) {
++            if (block.cartridge$blockEntityType == null) {
++                block.cartridge$blockEntityType = this;
++            } else if (block.cartridge$blockEntityType != this) {
++                block.cartridge$sharedBlockEntityType = true;
++            }
++        }
++        // Cartridge end - Block entity ticking
+     }
+ 
+     public T create(final BlockPos worldPosition, final BlockState blockState) {
+@@ -24,6 +33,14 @@ public class BlockEntityType<T extends BlockEntity> {
+     }
+ 
+     public boolean isValid(final BlockState state) {
++        // Cartridge start - Block entity ticking
++        if (com.mineinabyss.cartridge.perf.BlockEntityTicking.gateEnabled) {
++            final Block block = state.getBlock();
++            if (!block.cartridge$sharedBlockEntityType) {
++                return block.cartridge$blockEntityType == this;
++            }
++        }
++        // Cartridge end - Block entity ticking
+         return this.validBlocks.contains(state.getBlock());
+     }
+ 
+diff --git a/net/minecraft/world/level/block/entity/CampfireBlockEntity.java b/net/minecraft/world/level/block/entity/CampfireBlockEntity.java
+index 3bd910ae83694a6d19f53dcc4b74598ec0b62b17..9c5b54852b774debb9059ed902af37badafa7a13 100644
+--- a/net/minecraft/world/level/block/entity/CampfireBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/CampfireBlockEntity.java
+@@ -112,8 +112,21 @@ public class CampfireBlockEntity extends BlockEntity implements Clearable {
+         if (changed) {
+             setChanged(level, pos, state);
+         }
++        entity.cartridge$sleepIfIdle(); // Cartridge - Block entity ticking
+     }
+ 
++    // Cartridge start - Block entity ticking
++    @Override
++    public boolean cartridge$idle() {
++        for (int slot = 0; slot < this.items.size(); slot++) {
++            if (!this.items.get(slot).isEmpty() || this.cookingProgress[slot] > 0) {
++                return false;
++            }
++        }
++        return true;
++    }
++    // Cartridge end - Block entity ticking
++
+     public static void cooldownTick(final Level level, final BlockPos pos, final BlockState state, final CampfireBlockEntity entity) {
+         boolean changed = false;
+ 
+@@ -127,6 +140,7 @@ public class CampfireBlockEntity extends BlockEntity implements Clearable {
+         if (changed) {
+             setChanged(level, pos, state);
+         }
++        entity.cartridge$sleepIfIdle(); // Cartridge - Block entity ticking
+     }
+ 
+     public static void particleTick(final Level level, final BlockPos pos, final BlockState state, final CampfireBlockEntity entity) {
+@@ -215,6 +229,7 @@ public class CampfireBlockEntity extends BlockEntity implements Clearable {
+     }
+ 
+     public boolean placeFood(final ServerLevel serverLevel, final @Nullable LivingEntity sourceEntity, final ItemStack placeItem) {
++        this.cartridge$wake(); // Cartridge - Block entity ticking
+         for (int slot = 0; slot < this.items.size(); slot++) {
+             ItemStack item = this.items.get(slot);
+             if (item.isEmpty()) {
+diff --git a/net/minecraft/world/level/block/entity/TickingBlockEntity.java b/net/minecraft/world/level/block/entity/TickingBlockEntity.java
+index 28e3b73507b988f7234cbf29c4024c88180d0aef..09c173dae3fa66c723de575b6b2f3434b03b33ef 100644
+--- a/net/minecraft/world/level/block/entity/TickingBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/TickingBlockEntity.java
+@@ -10,4 +10,10 @@ public interface TickingBlockEntity {
+     BlockPos getPos();
+ 
+     String getType();
++
++    // Cartridge start - Block entity ticking
++    default boolean cartridge$shouldTick(final net.minecraft.world.level.Level level) {
++        return level.shouldTickBlocksAt(this.getPos());
++    }
++    // Cartridge end - Block entity ticking
+ }
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index 3d90c9c47768a3545b5ac3df9ff15b1e0f313811..9675484d3c8c55da0e125158c374c31f2f3fe30b 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -633,6 +633,12 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+     private void removeBlockEntityTicker(final BlockPos pos) {
+         LevelChunk.RebindableTickingBlockEntityWrapper ticker = this.tickersInLevel.remove(pos);
+         if (ticker != null) {
++            // Cartridge start - Block entity ticking
++            final BlockEntity boundBlockEntity = ticker.cartridge$blockEntity;
++            if (boundBlockEntity != null && boundBlockEntity.cartridge$ticker == ticker) {
++                boundBlockEntity.cartridge$ticker = null;
++            }
++            // Cartridge end - Block entity ticking
+             ticker.rebind(NULL_TICKER);
+         }
+     }
+@@ -927,10 +933,12 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+                 TickingBlockEntity actualTicker = this.createTicker(blockEntity, ticker);
+                 if (existingTicker != null) {
+                     existingTicker.rebind(actualTicker);
++                    blockEntity.cartridge$ticker = existingTicker; // Cartridge - Block entity ticking
+                     return (LevelChunk.RebindableTickingBlockEntityWrapper)existingTicker;
+                 } else if (this.isInLevel()) {
+                     LevelChunk.RebindableTickingBlockEntityWrapper result = new LevelChunk.RebindableTickingBlockEntityWrapper(actualTicker);
+                     this.level.addBlockEntityTicker(result);
++                    blockEntity.cartridge$ticker = result; // Cartridge - Block entity ticking
+                     return result;
+                 } else {
+                     return null;
+@@ -947,6 +955,14 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+         private final T blockEntity;
+         private final BlockEntityTicker<T> ticker;
+         private boolean loggedInvalidBlockState;
++        // Cartridge start - Block entity ticking
++        private @Nullable LevelChunkSection cartridge$section;
++        private @Nullable PalettedContainer<BlockState> cartridge$states;
++        private PalettedContainer.@Nullable Data<BlockState> cartridge$data;
++        private int cartridge$modCount;
++        private @Nullable BlockState cartridge$state;
++        private boolean cartridge$valid;
++        // Cartridge end - Block entity ticking
+ 
+         private BoundTickingBlockEntity(final T blockEntity, final BlockEntityTicker<T> ticker) {
+             this.blockEntity = blockEntity;
+@@ -957,12 +973,25 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+         public void tick() {
+             if (!this.blockEntity.isRemoved() && this.blockEntity.hasLevel()) {
+                 BlockPos pos = this.blockEntity.getBlockPos();
+-                if (LevelChunk.this.isTicking(pos)) {
++                if (com.mineinabyss.cartridge.perf.BlockEntityTicking.gateEnabled ? this.cartridge$isTicking(pos) : LevelChunk.this.isTicking(pos)) { // Cartridge - Block entity ticking
+                     try {
+                         ProfilerFiller profiler = Profiler.get();
+-                        profiler.push(this::getType);
+-                        BlockState blockState = LevelChunk.this.getBlockState(pos);
+-                        if (this.blockEntity.getType().isValid(blockState)) {
++                        // Cartridge start - Block entity ticking
++                        final boolean profiled = !com.mineinabyss.cartridge.perf.BlockEntityTicking.gateEnabled || profiler != net.minecraft.util.profiling.InactiveProfiler.INSTANCE;
++                        if (profiled) profiler.push(this::getType);
++                        final BlockState blockState;
++                        final boolean valid;
++                        if (com.mineinabyss.cartridge.perf.BlockEntityTicking.stateCacheEnabled && this.cartridge$cachedStateFresh(pos)) {
++                            blockState = this.cartridge$state;
++                            valid = this.cartridge$valid;
++                        } else {
++                            blockState = LevelChunk.this.getBlockState(pos);
++                            valid = this.blockEntity.getType().isValid(blockState);
++                            this.cartridge$state = blockState;
++                            this.cartridge$valid = valid;
++                        }
++                        if (valid) {
++                        // Cartridge end - Block entity ticking
+                             this.ticker.tick(LevelChunk.this.level, this.blockEntity.getBlockPos(), blockState, this.blockEntity);
+                             this.loggedInvalidBlockState = false;
+                             // Paper start - Remove the Block Entity if it's invalid
+@@ -981,7 +1010,7 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+                             } // Paper - Remove the Block Entity if it's invalid
+                         }
+ 
+-                        profiler.pop();
++                        if (profiled) profiler.pop(); // Cartridge - Block entity ticking
+                     } catch (Throwable t) {
+                         // Paper start - Prevent block entity and entity crashes
+                         final String msg = String.format("BlockEntity threw exception at %s:%s,%s,%s", io.papermc.paper.util.MCUtil.getLevelName(LevelChunk.this.getLevel()), this.getPos().getX(), this.getPos().getY(), this.getPos().getZ());
+@@ -1004,6 +1033,65 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+             return this.blockEntity.getBlockPos();
+         }
+ 
++        // Cartridge start - Block entity ticking
++        @Override
++        public boolean cartridge$shouldTick(final Level level) {
++            final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder holder = LevelChunk.this.chunkAndHolder;
++            final boolean fast = holder != null ? holder.isTickingReady() : level.shouldTickBlocksAt(this.getPos());
++            if (com.mineinabyss.cartridge.perf.BlockEntityTicking.verify) {
++                final boolean expected = level.shouldTickBlocksAt(this.getPos());
++                if (expected != fast) {
++                    com.mineinabyss.cartridge.perf.BlockEntityTicking.mismatch("shouldTick", this.getPos(), expected, fast);
++                    return expected;
++                }
++            }
++            return fast;
++        }
++
++        private boolean cartridge$isTicking(final BlockPos pos) {
++            final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder holder = LevelChunk.this.chunkAndHolder;
++            if (holder == null) {
++                return LevelChunk.this.isTicking(pos);
++            }
++            final boolean fast = LevelChunk.this.level.getWorldBorder().isWithinBounds(pos) && holder.isTickingReady();
++            if (com.mineinabyss.cartridge.perf.BlockEntityTicking.verify) {
++                final boolean expected = LevelChunk.this.isTicking(pos);
++                if (expected != fast) {
++                    com.mineinabyss.cartridge.perf.BlockEntityTicking.mismatch("isTicking", pos, expected, fast);
++                    return expected;
++                }
++            }
++            return fast;
++        }
++
++        private boolean cartridge$cachedStateFresh(final BlockPos pos) {
++            final LevelChunkSection[] sections = LevelChunk.this.getSections();
++            final int sectionIndex = LevelChunk.this.getSectionIndex(pos.getY());
++            if (sectionIndex < 0 || sectionIndex >= sections.length) {
++                return false;
++            }
++            final LevelChunkSection section = sections[sectionIndex];
++            final PalettedContainer<BlockState> states = section.getStates();
++            final PalettedContainer.Data<BlockState> data = states.data;
++            final int modCount = states.cartridge$modCount;
++            if (this.cartridge$state != null && section == this.cartridge$section && states == this.cartridge$states && data == this.cartridge$data && modCount == this.cartridge$modCount) {
++                if (com.mineinabyss.cartridge.perf.BlockEntityTicking.verify) {
++                    final BlockState expected = LevelChunk.this.getBlockState(pos);
++                    if (expected != this.cartridge$state) {
++                        com.mineinabyss.cartridge.perf.BlockEntityTicking.mismatch("tickerState", pos, expected, this.cartridge$state);
++                        return false;
++                    }
++                }
++                return true;
++            }
++            this.cartridge$section = section;
++            this.cartridge$states = states;
++            this.cartridge$data = data;
++            this.cartridge$modCount = modCount;
++            return false;
++        }
++        // Cartridge end - Block entity ticking
++
+         @Override
+         public String getType() {
+             return this.blockEntity.typeHolder().getRegisteredName();
+@@ -1026,17 +1114,35 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+         void run(LevelChunk levelChunk);
+     }
+ 
+-    private static class RebindableTickingBlockEntityWrapper implements TickingBlockEntity {
++    public static class RebindableTickingBlockEntityWrapper implements TickingBlockEntity { // Cartridge - Block entity ticking - public
+         private TickingBlockEntity ticker;
++        // Cartridge start - Block entity ticking
++        private BlockPos cartridge$pos;
++        public @Nullable BlockEntity cartridge$blockEntity;
++        public boolean cartridge$sleeping;
+ 
+-        private RebindableTickingBlockEntityWrapper(final TickingBlockEntity ticker) {
++        public RebindableTickingBlockEntityWrapper(final TickingBlockEntity ticker) {
+             this.ticker = ticker;
++            this.cartridge$bind(ticker);
+         }
+ 
+         private void rebind(final TickingBlockEntity ticker) {
+             this.ticker = ticker;
++            this.cartridge$bind(ticker);
+         }
+ 
++        private void cartridge$bind(final TickingBlockEntity ticker) {
++            this.cartridge$pos = ticker.getPos();
++            this.cartridge$blockEntity = ticker instanceof LevelChunk.BoundTickingBlockEntity<?> bound ? bound.blockEntity : null;
++            this.cartridge$sleeping = false;
++        }
++
++        @Override
++        public boolean cartridge$shouldTick(final Level level) {
++            return this.ticker.cartridge$shouldTick(level);
++        }
++        // Cartridge end - Block entity ticking
++
+         @Override
+         public void tick() {
+             this.ticker.tick();
+@@ -1044,11 +1150,18 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+ 
+         @Override
+         public boolean isRemoved() {
++            // Cartridge start - Block entity ticking
++            final BlockEntity blockEntity = this.cartridge$blockEntity;
++            if (blockEntity != null && com.mineinabyss.cartridge.perf.BlockEntityTicking.gateEnabled) {
++                return blockEntity.isRemoved();
++            }
++            // Cartridge end - Block entity ticking
+             return this.ticker.isRemoved();
+         }
+ 
+         @Override
+         public BlockPos getPos() {
++            if (com.mineinabyss.cartridge.perf.BlockEntityTicking.gateEnabled) return this.cartridge$pos; // Cartridge - Block entity ticking
+             return this.ticker.getPos();
+         }
+ 
+diff --git a/net/minecraft/world/level/chunk/PalettedContainer.java b/net/minecraft/world/level/chunk/PalettedContainer.java
+index d564338ddc3dc13f0d11a18e26ea36e1f9343745..ef82232039b9356f40486fad3b69df4637f866bf 100644
+--- a/net/minecraft/world/level/chunk/PalettedContainer.java
++++ b/net/minecraft/world/level/chunk/PalettedContainer.java
+@@ -25,6 +25,7 @@ import org.jspecify.annotations.Nullable;
+ public class PalettedContainer<T> implements PaletteResize<T>, PalettedContainerRO<T> {
+     private static final int MIN_PALETTE_BITS = 0;
+     public volatile PalettedContainer.Data<T> data; // Paper - optimise collisions - public
++    public volatile int cartridge$modCount; // Cartridge - Palette change count
+     public final Strategy<T> strategy; // Paper - optimise chunk generation - public
+     private final T @Nullable [] presetValues; // Paper - Anti-Xray - Add preset values
+     //private final ThreadingDetector threadingDetector = new ThreadingDetector("PalettedContainer"); // Paper - unused
+@@ -180,6 +181,7 @@ public class PalettedContainer<T> implements PaletteResize<T>, PalettedContainer
+         PalettedContainer.Data<T> newData = this.createOrReuseData(oldData, bits);
+         newData.copyFrom(oldData.palette, oldData.storage);
+         this.data = newData;
++        this.cartridge$modCount++; // Cartridge - Palette change count
+         // Paper start - Anti-Xray
+         this.addPresetValues();
+         return lastAddedValue == null ? -1 : newData.palette.idFor(lastAddedValue, PaletteResize.noResizeExpected());
+@@ -206,6 +208,7 @@ public class PalettedContainer<T> implements PaletteResize<T>, PalettedContainer
+         final int paletteIdx = this.data.palette.idFor(value, this);
+         final PalettedContainer.Data<T> data = this.data;
+         final int prev = data.storage.getAndSet(index, paletteIdx);
++        this.cartridge$modCount++; // Cartridge - Palette change count
+         return readPalette(data, prev);
+         // Paper end - optimise palette reads
+     }
+@@ -223,6 +226,7 @@ public class PalettedContainer<T> implements PaletteResize<T>, PalettedContainer
+     public void set(final int index, final T value) { // Paper - optimise chunk generation - public
+         int id = this.data.palette.idFor(value, this);
+         this.data.storage.set(index, id);
++        this.cartridge$modCount++; // Cartridge - Palette change count
+     }
+ 
+     @Override
+@@ -254,6 +258,7 @@ public class PalettedContainer<T> implements PaletteResize<T>, PalettedContainer
+             newData.palette.read(buffer, this.strategy.globalMap());
+             buffer.readFixedSizeLongArray(newData.storage.getRaw());
+             this.data = newData;
++            this.cartridge$modCount++; // Cartridge - Palette change count
+             this.addPresetValues(); // Paper - Anti-Xray - Add preset values (inefficient, but this isn't used by the server)
+         } finally {
+             this.release();

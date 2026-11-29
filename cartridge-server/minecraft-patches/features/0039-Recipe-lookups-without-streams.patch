@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Fri, 6 Nov 2026 14:23:54 +0100
+Subject: [PATCH] Recipe lookups without streams
+
+
+diff --git a/net/minecraft/world/item/crafting/RecipeManager.java b/net/minecraft/world/item/crafting/RecipeManager.java
+index d9ac0c84285c96df934d8649ea659ab11925cb9a..7ae69253e370a8cc45b353382f42a69d7fd1765e 100644
+--- a/net/minecraft/world/item/crafting/RecipeManager.java
++++ b/net/minecraft/world/item/crafting/RecipeManager.java
+@@ -136,7 +136,22 @@ public class RecipeManager implements RecipeAccess {
+     }
+ 
+     public <I extends RecipeInput, T extends Recipe<I>> Optional<RecipeHolder<T>> getRecipeFor(final RecipeType<T> type, final I input, final Level level) {
+-        return this.recipes.getRecipesFor(type, input, level).reduce((first, second) -> second.runtimeAddedRecipe() ? second : first); // Paper - prioritize runtime added recipes and prioritize these by insertion order.
++        // Cartridge start - Recipe lookups without streams
++        // Same result as reducing getRecipesFor to the last runtime added match, else the first match
++        if (input.isEmpty()) {
++            return Optional.empty();
++        }
++        RecipeHolder<T> found = null;
++        for (final RecipeHolder<T> recipe : this.recipes.byType(type)) {
++            if (found != null && !recipe.runtimeAddedRecipe()) {
++                continue;
++            }
++            if (recipe.value().matches(input, level)) {
++                found = recipe;
++            }
++        }
++        return Optional.ofNullable(found);
++        // Cartridge end - Recipe lookups without streams
+     }
+ 
+     public Optional<RecipeHolder<?>> byKey(final ResourceKey<Recipe<?>> recipeId) {

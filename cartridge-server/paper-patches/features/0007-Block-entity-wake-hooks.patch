@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Thu, 5 Nov 2026 20:09:10 +0100
+Subject: [PATCH] Block entity wake hooks
+
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/block/CraftBlockEntityState.java b/src/main/java/org/bukkit/craftbukkit/block/CraftBlockEntityState.java
+index ff4ba78611dfccfbc6f2a461e81ea8845c86d984..80550f7052ce76677401e2b80b2a2bc2dbd0548a 100644
+--- a/src/main/java/org/bukkit/craftbukkit/block/CraftBlockEntityState.java
++++ b/src/main/java/org/bukkit/craftbukkit/block/CraftBlockEntityState.java
+@@ -117,11 +117,13 @@ public abstract class CraftBlockEntityState<T extends BlockEntity> extends Craft
+ 
+     // gets the wrapped BlockEntity
+     public T getBlockEntity() {
++        this.blockEntity.cartridge$wake(); // Cartridge - Block entity wake hooks
+         return this.blockEntity;
+     }
+ 
+     // gets the cloned BlockEntity which is used to store the captured data
+     protected T getSnapshot() {
++        if (this.snapshotDisabled && this.snapshot != null) this.snapshot.cartridge$wake(); // Cartridge - Block entity wake hooks
+         return this.snapshot;
+     }
+ 

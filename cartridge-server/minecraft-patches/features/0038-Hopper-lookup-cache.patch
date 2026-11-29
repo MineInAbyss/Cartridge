@@ -1,0 +1,228 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Thu, 5 Nov 2026 23:02:53 +0100
+Subject: [PATCH] Hopper lookup cache
+
+
+diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+index 803e36f33c706d8484739cb21af25b9289dc8808..b451823a04dd4f25e088cd68d090ef747a9feb2b 100644
+--- a/net/minecraft/world/level/block/entity/HopperBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+@@ -38,6 +38,8 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     public int cooldownTime = -1;
+     private long tickedGameTime;
+     private Direction facing;
++    private HopperBlockEntity.@Nullable CartridgeLookup cartridge$sourceLookup; // Cartridge - Hopper container lookup cache
++    private HopperBlockEntity.@Nullable CartridgeLookup cartridge$targetLookup; // Cartridge - Hopper container lookup cache
+ 
+     // CraftBukkit start - add fields and methods
+     public List<org.bukkit.entity.HumanEntity> transaction = new java.util.ArrayList<>();
+@@ -501,8 +503,15 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+ 
+     public static boolean suckInItems(final Level level, final Hopper hopper) {
+         BlockPos blockPos = BlockPos.containing(hopper.getLevelX(), hopper.getLevelY() + 1.0, hopper.getLevelZ());
+-        BlockState blockState = level.getBlockState(blockPos);
+-        Container container = getSourceContainer(level, hopper, blockPos, blockState);
++        // Cartridge start - Hopper container lookup cache
++        CartridgeLookup lookup = null;
++        if (com.mineinabyss.cartridge.perf.BlockEntityTicking.hopperLookupEnabled && hopper instanceof HopperBlockEntity hopperBlockEntity) {
++            if (hopperBlockEntity.cartridge$sourceLookup == null) hopperBlockEntity.cartridge$sourceLookup = new CartridgeLookup();
++            lookup = hopperBlockEntity.cartridge$sourceLookup;
++        }
++        BlockState blockState = lookup != null ? lookup.state(level, blockPos) : level.getBlockState(blockPos);
++        Container container = getSourceContainer(level, hopper, blockPos, blockState, lookup);
++        // Cartridge end - Hopper container lookup cache
+         if (container != null) {
+             Direction direction = Direction.DOWN;
+             skipPullModeEventFire = skipHopperEvents; // Paper - Perf: Optimize Hoppers
+@@ -662,7 +671,16 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     private static @Nullable Container getAttachedContainer(final Level level, final BlockPos blockPos, final HopperBlockEntity self) {
+         // Paper start
+         BlockPos searchPosition = blockPos.relative(self.facing);
+-        Container inventory = getContainerAt(level, searchPosition);
++        // Cartridge start - Hopper container lookup cache
++        final Container inventory;
++        if (com.mineinabyss.cartridge.perf.BlockEntityTicking.hopperLookupEnabled) {
++            if (self.cartridge$targetLookup == null) self.cartridge$targetLookup = new CartridgeLookup();
++            final BlockState searchState = self.cartridge$targetLookup.state(level, searchPosition);
++            inventory = getContainerAt(level, searchPosition, searchState, searchPosition.getX() + 0.5, searchPosition.getY() + 0.5, searchPosition.getZ() + 0.5, true, self.cartridge$targetLookup);
++        } else {
++        inventory = getContainerAt(level, searchPosition);
++        }
++        // Cartridge end - Hopper container lookup cache
+         if (org.bukkit.event.inventory.HopperInventorySearchEvent.getHandlerList().getRegisteredListeners().length == 0) return inventory;
+ 
+         org.bukkit.craftbukkit.block.CraftBlock hopper = org.bukkit.craftbukkit.block.CraftBlock.at(level, blockPos);
+@@ -676,9 +694,9 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+         // Paper end
+     }
+ 
+-    private static @Nullable Container getSourceContainer(final Level level, final Hopper hopper, final BlockPos pos, final BlockState state) {
++    private static @Nullable Container getSourceContainer(final Level level, final Hopper hopper, final BlockPos pos, final BlockState state, final @Nullable CartridgeLookup lookup) { // Cartridge - Hopper container lookup cache
+         // Paper start
+-        final Container inventory = HopperBlockEntity.getContainerAt(level, pos, state, hopper.getLevelX(), hopper.getLevelY() + 1.0, hopper.getLevelZ());
++        final Container inventory = HopperBlockEntity.getContainerAt(level, pos, state, hopper.getLevelX(), hopper.getLevelY() + 1.0, hopper.getLevelZ(), false, lookup); // Cartridge - Hopper container lookup cache
+         if (org.bukkit.event.inventory.HopperInventorySearchEvent.getHandlerList().getRegisteredListeners().length == 0) return inventory;
+ 
+         final BlockPos hopperPos = BlockPos.containing(hopper.getLevelX(), hopper.getLevelY(), hopper.getLevelZ());
+@@ -712,8 +730,16 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+         final Level level, final BlockPos pos, final BlockState state, final double x, final double y, final double z,
+         final boolean optimizeEntities
+     ) {
++        // Cartridge start - Hopper container lookup cache
++        return getContainerAt(level, pos, state, x, y, z, optimizeEntities, null);
++    }
++    private static @Nullable Container getContainerAt(
++        final Level level, final BlockPos pos, final BlockState state, final double x, final double y, final double z,
++        final boolean optimizeEntities, final @Nullable CartridgeLookup lookup
++    ) {
++        // Cartridge end - Hopper container lookup cache
+         // Paper end - Perf: Optimize Hoppers
+-        Container result = getBlockContainer(level, pos, state);
++        Container result = lookup != null ? lookup.container(level, pos, state) : getBlockContainer(level, pos, state); // Cartridge - Hopper container lookup cache
+         if (result == null && (!optimizeEntities || !level.paperConfig().hopper.ignoreOccludingBlocks || !state.getBukkitMaterial().isOccluding())) { // Paper - Perf: Optimize Hoppers
+             result = getEntityContainer(level, x, y, z);
+         }
+@@ -802,4 +828,142 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     protected AbstractContainerMenu createMenu(final int containerId, final Inventory inventory) {
+         return new HopperMenu(containerId, inventory, this);
+     }
++
++    // Cartridge start - Hopper container lookup cache
++    /**
++     * The state is reused while the section's palette is unchanged, the same check as cacheTickerBlockState.
++     * Containers are only kept when they are block entities (checked with isRemoved) or a double chest whose other half's section is unchanged too, composters and other holders are looked up every time.
++     * Main thread only
++     */
++    static final class CartridgeLookup {
++        private long pos = Long.MIN_VALUE;
++        private net.minecraft.world.level.chunk.@Nullable LevelChunkSection section;
++        private net.minecraft.world.level.chunk.@Nullable PalettedContainer<BlockState> states;
++        private net.minecraft.world.level.chunk.PalettedContainer.@Nullable Data<BlockState> data;
++        private int modCount;
++        private @Nullable BlockState state;
++        private boolean containerKnown;
++        private @Nullable Container container;
++        private @Nullable BlockEntity first;
++        private @Nullable BlockEntity second;
++        private long otherPos = Long.MIN_VALUE;
++        private net.minecraft.world.level.chunk.@Nullable LevelChunkSection otherSection;
++        private net.minecraft.world.level.chunk.@Nullable PalettedContainer<BlockState> otherStates;
++        private net.minecraft.world.level.chunk.PalettedContainer.@Nullable Data<BlockState> otherData;
++        private int otherModCount;
++
++        BlockState state(final Level level, final BlockPos pos) {
++            final net.minecraft.world.level.chunk.@Nullable LevelChunkSection section = sectionAt(level, pos);
++            if (section == null) {
++                this.state = null;
++                return level.getBlockState(pos);
++            }
++            final net.minecraft.world.level.chunk.PalettedContainer<BlockState> states = section.getStates();
++            final net.minecraft.world.level.chunk.PalettedContainer.Data<BlockState> data = states.data;
++            final int modCount = states.cartridge$modCount;
++            final long packed = pos.asLong();
++            if (this.state != null && packed == this.pos && section == this.section && states == this.states && data == this.data && modCount == this.modCount) {
++                if (com.mineinabyss.cartridge.perf.BlockEntityTicking.verify) {
++                    final BlockState expected = level.getBlockState(pos);
++                    if (expected != this.state) {
++                        com.mineinabyss.cartridge.perf.BlockEntityTicking.mismatch("hopperState", pos, expected, this.state);
++                        this.state = null;
++                        return expected;
++                    }
++                }
++                return this.state;
++            }
++            final BlockState state = level.getBlockState(pos);
++            this.pos = packed;
++            this.section = section;
++            this.states = states;
++            this.data = data;
++            this.modCount = modCount;
++            this.state = state;
++            this.containerKnown = false;
++            this.container = null;
++            this.first = null;
++            this.second = null;
++            this.otherSection = null;
++            return state;
++        }
++
++        @Nullable Container container(final Level level, final BlockPos pos, final BlockState state) {
++            if (this.containerKnown && state == this.state && pos.asLong() == this.pos && this.containerFresh(level)) {
++                if (com.mineinabyss.cartridge.perf.BlockEntityTicking.verify) {
++                    final Container expected = getBlockContainer(level, pos, state);
++                    if (!this.sameContainer(expected)) {
++                        com.mineinabyss.cartridge.perf.BlockEntityTicking.mismatch("hopperContainer", pos, expected, this.container);
++                        this.containerKnown = false;
++                        return expected;
++                    }
++                }
++                return this.container;
++            }
++            final Container result = getBlockContainer(level, pos, state);
++            this.containerKnown = false;
++            if (state != this.state || pos.asLong() != this.pos) {
++                return result;
++            }
++            this.container = result;
++            this.first = null;
++            this.second = null;
++            this.otherSection = null;
++            if (result == null) {
++                this.containerKnown = !state.hasBlockEntity() && !(state.getBlock() instanceof WorldlyContainerHolder);
++            } else if (result instanceof BlockEntity blockEntity) {
++                this.first = blockEntity;
++                this.containerKnown = !(state.getBlock() instanceof ChestBlock) || state.getValue(ChestBlock.TYPE) == net.minecraft.world.level.block.state.properties.ChestType.SINGLE;
++            } else if (result instanceof net.minecraft.world.CompoundContainer compound && state.getBlock() instanceof ChestBlock) {
++                this.containerKnown = this.rememberOtherHalf(level, pos, state, compound);
++            }
++            return result;
++        }
++
++        private boolean rememberOtherHalf(final Level level, final BlockPos pos, final BlockState state, final net.minecraft.world.CompoundContainer compound) {
++            final BlockPos other = pos.relative(ChestBlock.getConnectedDirection(state));
++            final net.minecraft.world.level.chunk.@Nullable LevelChunkSection otherSection = sectionAt(level, other);
++            if (otherSection == null || !(level.getBlockEntity(pos) instanceof ChestBlockEntity firstHalf) || !(level.getBlockEntity(other) instanceof ChestBlockEntity secondHalf)) {
++                return false;
++            }
++            if (!compound.contains(firstHalf) || !compound.contains(secondHalf)) {
++                return false;
++            }
++            this.first = firstHalf;
++            this.second = secondHalf;
++            this.otherPos = other.asLong();
++            this.otherSection = otherSection;
++            this.otherStates = otherSection.getStates();
++            this.otherData = this.otherStates.data;
++            this.otherModCount = this.otherStates.cartridge$modCount;
++            return true;
++        }
++
++        private boolean containerFresh(final Level level) {
++            if (this.first != null && this.first.isRemoved()) return false;
++            if (this.second == null) return true;
++            if (this.second.isRemoved()) return false;
++            final net.minecraft.world.level.chunk.@Nullable LevelChunkSection otherSection = sectionAt(level, BlockPos.of(this.otherPos));
++            if (otherSection == null || otherSection != this.otherSection) return false;
++            final net.minecraft.world.level.chunk.PalettedContainer<BlockState> states = otherSection.getStates();
++            return states == this.otherStates && states.data == this.otherData && states.cartridge$modCount == this.otherModCount;
++        }
++
++        private boolean sameContainer(final @Nullable Container expected) {
++            if (this.second != null) {
++                return expected instanceof net.minecraft.world.CompoundContainer compound
++                    && compound.contains((Container) this.first) && compound.contains((Container) this.second);
++            }
++            return expected == this.container;
++        }
++
++        private static net.minecraft.world.level.chunk.@Nullable LevelChunkSection sectionAt(final Level level, final BlockPos pos) {
++            final net.minecraft.world.level.chunk.@Nullable LevelChunk chunk = level.getChunkIfLoaded(pos.getX() >> 4, pos.getZ() >> 4);
++            if (chunk == null) return null;
++            final int index = chunk.getSectionIndex(pos.getY());
++            final net.minecraft.world.level.chunk.LevelChunkSection[] sections = chunk.getSections();
++            return index >= 0 && index < sections.length ? sections[index] : null;
++        }
++    }
++    // Cartridge end - Hopper container lookup cache
+ }

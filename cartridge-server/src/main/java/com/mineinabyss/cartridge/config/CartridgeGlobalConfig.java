@@ -153,9 +153,15 @@ public final class CartridgeGlobalConfig {
         public final int idlePushCheckInterval;
         public final boolean skipInertWaterAndTripwireCells;
         public final boolean mirrorEntityDataFields;
+        public final boolean cacheMaxStackSize;
         public final boolean skipIdleFrostChecks;
         public final boolean pushCandidateLists;
         public final List<String> neverPushableClasses;
+        public final boolean fastBlockEntityTickGate;
+        public final boolean cacheTickerBlockState;
+        public final boolean cacheHopperLookups;
+        public final boolean sleepIdleBlockEntities;
+        public final boolean verifyBlockEntityFastPaths;
         public final boolean indexInventoryChangeTriggers;
         public final AsyncEntityTracker asyncEntityTracker;
 
@@ -189,9 +195,15 @@ public final class CartridgeGlobalConfig {
             this.idlePushCheckInterval = section == null ? 1 : Math.max(1, section.getInt("idlePushCheckInterval", 1));
             this.skipInertWaterAndTripwireCells = section != null && section.getBoolean("skipInertWaterAndTripwireCells", false);
             this.mirrorEntityDataFields = section != null && section.getBoolean("mirrorEntityDataFields", false);
+            this.cacheMaxStackSize = section != null && section.getBoolean("cacheMaxStackSize", false);
             this.skipIdleFrostChecks = section != null && section.getBoolean("skipIdleFrostChecks", false);
             this.pushCandidateLists = section != null && section.getBoolean("pushCandidateLists", false);
             this.neverPushableClasses = section == null ? List.of() : List.copyOf(section.getStringList("neverPushableClasses"));
+            this.fastBlockEntityTickGate = section != null && section.getBoolean("fastBlockEntityTickGate", false);
+            this.cacheTickerBlockState = section != null && section.getBoolean("cacheTickerBlockState", false);
+            this.cacheHopperLookups = section != null && section.getBoolean("cacheHopperLookups", false);
+            this.sleepIdleBlockEntities = section != null && section.getBoolean("sleepIdleBlockEntities", false);
+            this.verifyBlockEntityFastPaths = section != null && section.getBoolean("verifyBlockEntityFastPaths", false);
             this.indexInventoryChangeTriggers = section != null && section.getBoolean("indexInventoryChangeTriggers", false);
         }
 
@@ -265,12 +277,24 @@ public final class CartridgeGlobalConfig {
             section.setComments("skipInertWaterAndTripwireCells", List.of("Needs skipInsideBlockChecksWithoutEffects and sectionCellMasks", "Non player entities that are not burning also skip the inside block check next to water, whose only effect is putting out fire, and next to tripwire while tripwire updates are disabled and no tripwire state fires EntityInsideBlockEvent, with the same result", "Entity classes that override collidedWithFluid or the fire tick methods keep the full check near water"));
             section.set("mirrorEntityDataFields", this.mirrorEntityDataFields);
             section.setComments("mirrorEntityDataFields", List.of("Health, no gravity and the shared entity flags are read from a plain field that every entity data write keeps in step, instead of from the entity data, with the same result"));
+            section.set("cacheMaxStackSize", this.cacheMaxStackSize);
+            section.setComments("cacheMaxStackSize", List.of("Item stacks remember their max stack size until one of their components changes, instead of looking it up in the components on every call, with the same result"));
             section.set("skipIdleFrostChecks", this.skipIdleFrostChecks);
             section.setComments("skipIdleFrostChecks", List.of("Entities that are not freezing and have no powder snow slowdown of their own skip the slowdown checks and the block read below them", "A minecraft:powder_snow movement speed modifier added by a command or a plugin is then only removed while the entity is freezing"));
             section.set("pushCandidateLists", this.pushCandidateLists);
             section.setComments("pushCandidateLists", List.of("Entity pushing only looks at entities whose class can be pushable, so items, XP orbs, displays and other entities that never push are left out of the scan, with the same result"));
             section.set("neverPushableClasses", this.neverPushableClasses);
             section.setComments("neverPushableClasses", List.of("Plugin entity classes, by exact class name, that are never pushable although they override isPushable, such as com.ticxo.modelengine.v26_3.entity.hitbox.HitboxEntityImpl", "Read at startup only, a change needs a restart"));
+            section.set("fastBlockEntityTickGate", this.fastBlockEntityTickGate);
+            section.setComments("fastBlockEntityTickGate", List.of("Block entity tickers check their own chunk holder, cached position, cached world border and a per block type lookup instead of the chunk map and block set lookups before each tick, with the same result"));
+            section.set("cacheTickerBlockState", this.cacheTickerBlockState);
+            section.setComments("cacheTickerBlockState", List.of("Block entity tickers reuse the block state they read last tick while their chunk section has not changed, with the same result", "A plugin writing section storage directly, without going through the section or its palette, is not seen"));
+            section.set("cacheHopperLookups", this.cacheHopperLookups);
+            section.setComments("cacheHopperLookups", List.of("Hoppers reuse the block state and container block entity they found above and in front of them while that chunk section has not changed and the block entity is not removed, with the same result", "Composters and minecarts are looked up every time", "A plugin writing section storage directly, without going through the section or its palette, is not seen"));
+            section.set("sleepIdleBlockEntities", this.sleepIdleBlockEntities);
+            section.setComments("sleepIdleBlockEntities", List.of("Furnaces, blast furnaces and smokers that are out of fuel with nothing cooking and an empty input or fuel slot, campfires with no food and empty beehives stop ticking until their items, data or block change", "A plugin holding an old Bukkit mirror of a furnace slot stack and changing its amount in place does not wake the furnace"));
+            section.set("verifyBlockEntityFastPaths", this.verifyBlockEntityFastPaths);
+            section.setComments("verifyBlockEntityFastPaths", List.of("Debug only, costs time", "Checks fastBlockEntityTickGate, cacheTickerBlockState, cacheHopperLookups and sleepIdleBlockEntities against the vanilla answer every tick, logs a missed wake or fast path mismatch line at most once a minute per position and uses the vanilla answer"));
             section.set("indexInventoryChangeTriggers", this.indexInventoryChangeTriggers);
             section.setComments("indexInventoryChangeTriggers", List.of("Inventory change advancement triggers only test criteria that can match the changed item"));
             this.asyncEntityTracker.write(section.createSection("asyncEntityTracker"));
