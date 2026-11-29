@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 12:20:12 +0100
+Subject: [PATCH] Despawn range radii
+
+
+diff --git a/src/main/java/io/papermc/paper/configuration/type/DespawnRange.java b/src/main/java/io/papermc/paper/configuration/type/DespawnRange.java
+index 7779edcbbce36d7da177a92807dac73fbe24c9fa..1c986b0707e5d79c4cab4d2ba8847d811e9fa61f 100644
+--- a/src/main/java/io/papermc/paper/configuration/type/DespawnRange.java
++++ b/src/main/java/io/papermc/paper/configuration/type/DespawnRange.java
+@@ -63,6 +63,30 @@ public final class DespawnRange {
+         }
+     }
+ 
++    // Cartridge start - Cache mob despawn distance
++    /**
++     * Every point closer than this to the center is inside the range for {@code shape}
++     */
++    public double cartridge$innerRadius(final Shape shape) {
++        return Math.min(Math.sqrt(this.preComputedHorizontalLimitSquared), this.cartridge$verticalRadius(shape));
++    }
++
++    /**
++     * Every point farther than this from the center is outside the range for {@code shape}
++     */
++    public double cartridge$outerRadius(final Shape shape) {
++        final double horizontal = Math.sqrt(this.preComputedHorizontalLimitSquared);
++        final double vertical = this.cartridge$verticalRadius(shape);
++        return shape == Shape.ELLIPSOID ? Math.max(horizontal, vertical) : Math.sqrt(horizontal * horizontal + vertical * vertical);
++    }
++
++    private double cartridge$verticalRadius(final Shape shape) {
++        return shape == Shape.ELLIPSOID
++            ? Math.sqrt(this.preComputedHorizontalLimitSquared / this.preComputedHorizontalLimitSquaredOverVerticalLimitSquared)
++            : this.verticalLimit.or(this.preComputedVanillaDefaultLimit);
++    }
++    // Cartridge end - Cache mob despawn distance
++
+     public boolean wasDefinedViaLongSyntax() {
+         return this.wasDefinedViaLongSyntax;
+     }

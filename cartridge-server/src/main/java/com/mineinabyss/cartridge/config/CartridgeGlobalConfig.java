@@ -64,6 +64,7 @@ public final class CartridgeGlobalConfig {
         } else {
             warnUnknownKeys(config);
         }
+        loaded.performance.warnMissingDependencies();
         instance = loaded;
         RandomTickOverrides.apply(loaded.performance.noRandomTickBlocks);
     }
@@ -123,6 +124,7 @@ public final class CartridgeGlobalConfig {
 
     public static final class Performance {
         public final boolean optimizeRandomTick;
+        public final boolean optimizeMobDespawn;
         public final int ticketExpiryInterval;
         public final boolean inactiveDistantOrbs;
         public final boolean nearbyPlayerLookup;
@@ -130,10 +132,12 @@ public final class CartridgeGlobalConfig {
         public final List<String> noRandomTickBlocks;
         public final boolean fastActivationRange;
         public final boolean skipUnusedSpawnState;
+        public final boolean cacheDespawnDistance;
         public final boolean inactiveIdleMobs;
 
         private Performance(final @Nullable ConfigurationSection section) {
             this.optimizeRandomTick = section != null && section.getBoolean("optimizeRandomTick", false);
+            this.optimizeMobDespawn = section != null && section.getBoolean("optimizeMobDespawn", false);
             this.ticketExpiryInterval = section == null ? 1 : Math.max(1, section.getInt("ticketExpiryInterval", 1));
             this.inactiveDistantOrbs = section != null && section.getBoolean("inactiveDistantOrbs", false);
             this.nearbyPlayerLookup = section != null && section.getBoolean("nearbyPlayerLookup", false);
@@ -141,12 +145,25 @@ public final class CartridgeGlobalConfig {
             this.noRandomTickBlocks = section == null ? List.of() : List.copyOf(section.getStringList("noRandomTickBlocks"));
             this.fastActivationRange = section != null && section.getBoolean("fastActivationRange", false);
             this.skipUnusedSpawnState = section != null && section.getBoolean("skipUnusedSpawnState", false);
+            this.cacheDespawnDistance = section != null && section.getBoolean("cacheDespawnDistance", false);
             this.inactiveIdleMobs = section != null && section.getBoolean("inactiveIdleMobs", false);
+        }
+
+        private void warnMissingDependencies() {
+            warnIfMissing(this.cacheDespawnDistance, "cacheDespawnDistance", this.optimizeMobDespawn, "optimizeMobDespawn");
+        }
+
+        private static void warnIfMissing(final boolean enabled, final String key, final boolean dependency, final String dependencyKey) {
+            if (enabled && !dependency) {
+                LOGGER.warn("performance.{} does nothing without performance.{}", key, dependencyKey);
+            }
         }
 
         private void write(final ConfigurationSection section) {
             section.set("optimizeRandomTick", this.optimizeRandomTick);
             section.setComments("optimizeRandomTick", List.of("Random ticks pick a quarter of the ticking chunks each tick at four times the rate and sample ticking blocks directly", "The expected tick rate per block is unchanged, but ticks within a chunk come in bursts"));
+            section.set("optimizeMobDespawn", this.optimizeMobDespawn);
+            section.setComments("optimizeMobDespawn", List.of("Mob despawn checks find the nearest player through a k-d tree built once per tick instead of scanning every player", "Player positions are taken before entity ticking, so a player moved by an entity tick counts at their old position for the rest of that tick"));
             section.set("ticketExpiryInterval", this.ticketExpiryInterval);
             section.setComments("ticketExpiryInterval", List.of("Timed chunk tickets are counted down every this many ticks instead of every tick", "A timed ticket then lasts up to twice this many ticks minus two longer, never shorter"));
             section.set("inactiveDistantOrbs", this.inactiveDistantOrbs);
@@ -161,6 +178,8 @@ public final class CartridgeGlobalConfig {
             section.setComments("fastActivationRange", List.of("Entity activation looks up nearby players in a grid once per ticking entity instead of collecting every entity around each player, with the same result"));
             section.set("skipUnusedSpawnState", this.skipUnusedSpawnState);
             section.setComments("skipUnusedSpawnState", List.of("Vanilla mob counting for natural spawning is skipped on ticks where natural spawning cannot run, the mobcaps command then shows no counts for that world"));
+            section.set("cacheDespawnDistance", this.cacheDespawnDistance);
+            section.setComments("cacheDespawnDistance", List.of("Needs optimizeMobDespawn", "Despawn checks skip the nearest player lookup while the mob and every player have moved too little since the last lookup to cross a despawn range", "Despawns, the despawn roll and the no action timer stay the same"));
             section.set("inactiveIdleMobs", this.inactiveIdleMobs);
             section.setComments("inactiveIdleMobs", List.of("Mobs that hover or fly and mobs walking on the ground can go inactive outside their activation range, where vanilla keeps them active for not being on the ground or for moving", "Effects that are infinite, last over 20 minutes or are Invisibility no longer keep a mob active"));
         }

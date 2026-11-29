@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 12:20:12 +0100
+Subject: [PATCH] Cache despawn distance
+
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 2a5666d22d1d816b81b6e458eb0ee9d486f69f10..f0255ac96931218781cf814ab6b760e63ad9b0c1 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -213,6 +213,7 @@ import org.slf4j.Logger;
+ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patches.chunk_system.player.ChunkSystemServerPlayer { // Paper - rewrite chunk system
+     private static final Logger LOGGER = LogUtils.getLogger();
+     public long lastSave = MinecraftServer.currentTick; // Paper - Incremental chunk and player saving
++    public final com.mineinabyss.cartridge.perf.DespawnPlayers.Tracked cartridge$despawnTracked = new com.mineinabyss.cartridge.perf.DespawnPlayers.Tracked(); // Cartridge - Cache mob despawn distance
+     private static final int NEUTRAL_MOB_DEATH_NOTIFICATION_RADII_XZ = 32;
+     private static final int NEUTRAL_MOB_DEATH_NOTIFICATION_RADII_Y = 10;
+     private static final int FLY_STAT_RECORDING_SPEED = 25;
+diff --git a/net/minecraft/world/entity/Mob.java b/net/minecraft/world/entity/Mob.java
+index 9ebfa5a9542d324445e6da1199e5b5bace91a745..da3472550b5cdd281e13411f88a6c33481107f0f 100644
+--- a/net/minecraft/world/entity/Mob.java
++++ b/net/minecraft/world/entity/Mob.java
+@@ -778,13 +778,55 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
+         return this.isPassenger() || this.isLeashed();
+     }
+ 
++    private com.mineinabyss.cartridge.perf.DespawnPlayers.@Nullable Cache cartridge$despawnCache; // Cartridge - Cache mob despawn distance
++
+     @Override
+     public void checkDespawn() {
+         if (this.level().getDifficulty() == Difficulty.PEACEFUL && this.despawnInPeacefulOverride.toBooleanOrElse(!this.getType().isAllowedInPeaceful())) { // Paper - allow changing despawnInPeaceful
+             this.discard(EntityRemoveEvent.Cause.DESPAWN); // CraftBukkit - add Bukkit remove cause
+         } else {
+             boolean isPersistent = this.isPersistenceRequired() || this.requiresCustomPersistence();
+-            Entity player = this.level() instanceof net.minecraft.server.level.ServerLevel serverLevel && serverLevel.despawnPlayers.isActive() ? serverLevel.despawnPlayers.nearest(this) : this.level().findNearbyPlayer(this, -1.0, EntitySelector.PLAYER_AFFECTS_SPAWNING); // Paper - Affects Spawning API // Cartridge - Optimize mob despawn
++            // Cartridge start - Cache mob despawn distance
++            Entity player = null;
++            boolean cachedLookup = false;
++            if (this.level() instanceof net.minecraft.server.level.ServerLevel cacheLevel
++                && cacheLevel.despawnPlayers.isActive()
++                && cacheLevel.despawnPlayers.hasPlayers()
++                && com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.cacheDespawnDistance) {
++                final com.mineinabyss.cartridge.perf.DespawnPlayers despawnPlayers = cacheLevel.despawnPlayers;
++                com.mineinabyss.cartridge.perf.DespawnPlayers.Cache cache = this.cartridge$despawnCache;
++                if (cache == null) {
++                    cache = this.cartridge$despawnCache = new com.mineinabyss.cartridge.perf.DespawnPlayers.Cache();
++                }
++                final io.papermc.paper.configuration.WorldConfiguration.Entities.Spawning.DespawnRangePair ranges = cacheLevel.paperConfig().entities.spawning.despawnRanges.get(this.getType().getCategory());
++                final io.papermc.paper.configuration.type.DespawnRange.Shape rangeShape = cacheLevel.paperConfig().entities.spawning.despawnRangeShape;
++                final int state = despawnPlayers.classify(cache, this.getX(), this.getY(), this.getZ(),
++                    ranges.soft().cartridge$innerRadius(rangeShape), ranges.soft().cartridge$outerRadius(rangeShape), ranges.hard().cartridge$innerRadius(rangeShape));
++                if (state == com.mineinabyss.cartridge.perf.DespawnPlayers.INSIDE_SOFT) {
++                    this.noActionTime = 0;
++                    return;
++                }
++                if (state == com.mineinabyss.cartridge.perf.DespawnPlayers.BETWEEN_SOFT_AND_HARD) {
++                    if (!isPersistent && this.noActionTime > 600 && this.random.nextInt(800) == 0) {
++                        final Entity nearest = despawnPlayers.nearest(this);
++                        if (nearest != null) {
++                            final double distanceSquared = Mth.square(nearest.getX() - this.getX()) + Mth.square(nearest.getZ() - this.getZ()) + Mth.square(nearest.getY() - this.getY());
++                            if (this.removeWhenFarAway(distanceSquared)) {
++                                this.discard(EntityRemoveEvent.Cause.DESPAWN);
++                            }
++                        }
++                    }
++                    return;
++                }
++                final int nearestIndex = despawnPlayers.nearestIndex(this);
++                player = despawnPlayers.player(nearestIndex);
++                despawnPlayers.remember(cache, nearestIndex, this);
++                cachedLookup = true;
++            }
++            // Cartridge end - Cache mob despawn distance
++            if (!cachedLookup) { // Cartridge - Cache mob despawn distance
++            player = this.level() instanceof net.minecraft.server.level.ServerLevel serverLevel && serverLevel.despawnPlayers.isActive() ? serverLevel.despawnPlayers.nearest(this) : this.level().findNearbyPlayer(this, -1.0, EntitySelector.PLAYER_AFFECTS_SPAWNING); // Paper - Affects Spawning API // Cartridge - Optimize mob despawn
++            } // Cartridge - Cache mob despawn distance
+             if (player != null) {
+                 // Paper start - Configurable despawn distances
+                 final io.papermc.paper.configuration.WorldConfiguration.Entities.Spawning.DespawnRangePair despawnRangePair = this.level().paperConfig().entities.spawning.despawnRanges.get(this.getType().getCategory());
