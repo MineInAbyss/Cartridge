@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 01:07:34 +0100
+Subject: [PATCH] Batch chunk ticket expiry
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+index e984597384eba6b8ac877f2803bdbed754ac7ba8..530ad178b158a320f11be4dfc06fe771c26c28b4 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+@@ -84,6 +84,7 @@ public final class ChunkHolderManager {
+     private final ServerLevel world;
+     private final ChunkTaskScheduler taskScheduler;
+     private long currentTick;
++    private long cartridge$lastExpiryTick; // Cartridge - Batch chunk ticket expiry
+ 
+     private final ArrayDeque<NewChunkHolder> pendingFullLoadUpdate = new ArrayDeque<>();
+     private final MultiThreadedQueue<NewChunkHolder> offThreadPendingFullLoadUpdate = new MultiThreadedQueue<>();
+@@ -814,19 +815,33 @@ public final class ChunkHolderManager {
+     }
+ 
+     // ret true if expired
+-    public static boolean tickTicket(final Ticket ticket) {
++    // Cartridge start - Batch chunk ticket expiry
++    // A ticket added between two expiry ticks is charged the whole interval on the next one, so up to interval - 1 ticks are forgiven to never expire it early
++    public static boolean tickTicket(final Ticket ticket, final int elapsed) {
+         long removeDelay = ((ChunkSystemTicket<?>)(Object)ticket).moonrise$getRemoveDelay();
+         if (removeDelay == NO_TIMEOUT_MARKER) {
+             return false;
+         }
+-        --removeDelay;
++        removeDelay -= elapsed;
+         ((ChunkSystemTicket<?>)(Object)ticket).moonrise$setRemoveDelay(removeDelay);
+-        return removeDelay <= 0L;
++        return removeDelay <= 1L - elapsed;
+     }
++    // Cartridge end - Batch chunk ticket expiry
+ 
+     public void tick() {
+         ++this.currentTick;
+ 
++        // Cartridge start - Batch chunk ticket expiry
++        final int expiryInterval = com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.ticketExpiryInterval;
++        if (expiryInterval > 1 && this.currentTick % expiryInterval != 0L) {
++            this.processTicketUpdates();
++            return;
++        }
++        // Charged by the ticks since the last expiry, so a changed interval cannot expire a ticket early
++        final int expiryTicks = (int)Math.min(Integer.MAX_VALUE, this.currentTick - this.cartridge$lastExpiryTick);
++        this.cartridge$lastExpiryTick = this.currentTick;
++        // Cartridge end - Batch chunk ticket expiry
++
+         final int sectionShift = ((ChunkSystemServerLevel)this.world).moonrise$getRegionChunkShift();
+ 
+         final List<ChunkProgressionTask> scheduledTasks = new ArrayList<>();
+@@ -873,7 +888,7 @@ public final class ChunkHolderManager {
+                     if (tickets.size() > removedList.length) {
+                         removedList = new Ticket[tickets.size()];
+                     }
+-                    final int removed = tickets.expireAndRemoveInto(removedList);
++                    final int removed = tickets.expireAndRemoveInto(removedList, expiryTicks); // Cartridge - Batch chunk ticket expiry
+                     final int levelAfter = getTicketLevelAt(tickets);
+ 
+                     if (tickets.isEmpty()) {
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/util/stream/TicketSet.java b/ca/spottedleaf/moonrise/patches/chunk_system/util/stream/TicketSet.java
+index d8db8894324276eb3ec58b4883c5635b44c57847..9460a86516409e979524c6ea086e3d676cd4ea1e 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/util/stream/TicketSet.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/util/stream/TicketSet.java
+@@ -170,7 +170,7 @@ public final class TicketSet extends AbstractSet<Ticket> {
+         return true;
+     }
+ 
+-    public int expireAndRemoveInto(final Ticket[] array) {
++    public int expireAndRemoveInto(final Ticket[] array, final int elapsed) { // Cartridge - Batch chunk ticket expiry
+         Objects.checkFromIndexSize(0, this.size, array.length);
+ 
+         int removed = 0;
+@@ -184,7 +184,7 @@ public final class TicketSet extends AbstractSet<Ticket> {
+             }
+ 
+             final Ticket ticket = tickets[i++];
+-            if (!ChunkHolderManager.tickTicket(ticket)) {
++            if (!ChunkHolderManager.tickTicket(ticket, elapsed)) {
+                 continue;
+             }
+             array[removed++] = ticket;
+@@ -197,7 +197,7 @@ public final class TicketSet extends AbstractSet<Ticket> {
+ 
+         for (; i < len; ++i) {
+             final Ticket curr = tickets[i];
+-            if (!ChunkHolderManager.tickTicket(curr)) { // if test throws we're screwed
++            if (!ChunkHolderManager.tickTicket(curr, elapsed)) { // if test throws we're screwed
+                 tickets[lastIndex++] = curr;
+             } else {
+                 array[removed++] = curr;

@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 03:35:31 +0100
+Subject: [PATCH] Skip unused spawn tick work
+
+
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index ef53d4d17222a882dd3d33575096c864a0a00a06..78a2230b0b46bc7ffb6476f38eb65c9be135ae18 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -549,6 +549,12 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+         int chunkCount = this.distanceManager.getNaturalSpawnChunkCount();
+         // Paper start - Optional per player mob spawns
+         NaturalSpawner.SpawnState spawnCookie;
++        // Cartridge start - Skip unused spawn state, the counts are only read when natural spawning runs this tick or by debug commands
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.skipUnusedSpawnState
++            && !((this.spawnFriendlies || this.spawnEnemies) && this.level.getGameRules().get(GameRules.SPAWN_MOBS) && !this.level.players().isEmpty())) {
++            spawnCookie = null;
++        } else {
++        // Cartridge end - Skip unused spawn state
+         if ((this.spawnFriendlies || this.spawnEnemies) && this.level.paperConfig().entities.spawning.perPlayerMobSpawns) { // don't count mobs when animals and monsters are disabled
+             // re-set mob counts
+             for (ServerPlayer player : this.level.players()) {
+@@ -568,6 +574,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+         } else {
+             spawnCookie = NaturalSpawner.createState(chunkCount, this.level, this::getFullChunk, !this.level.paperConfig().entities.spawning.perPlayerMobSpawns ? new LocalMobCapCalculator(this.chunkMap) : null, false);
+         }
++        } // Cartridge - Skip unused spawn state
+         // Paper end - Optional per player mob spawns
+         this.lastSpawnState = spawnCookie;
+         boolean doMobSpawning = this.level.getGameRules().get(GameRules.SPAWN_MOBS) && !this.level.players().isEmpty(); // CraftBukkit
+@@ -592,7 +599,11 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+ 
+         try {
+             profiler.popPush("filteringSpawningChunks");
+-            this.chunkMap.collectSpawningChunks(spawningChunks);
++            // Cartridge start - Skip spawn chunk collection, a chunk only makes the list through a player with a live spawn event, so without one the list is always empty
++            if (this.anyPlayerNaturallySpawning()) {
++                this.chunkMap.collectSpawningChunks(spawningChunks);
++            }
++            // Cartridge end
+             profiler.popPush("shuffleSpawningChunks");
+             // Paper start - chunk tick iteration optimisation
+             this.shuffleRandom.setSeed(this.level.getRandom().nextLong());
+@@ -617,6 +628,18 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+         profiler.pop();
+     }
+ 
++    // Cartridge start - Skip spawn chunk collection
++    private boolean anyPlayerNaturallySpawning() {
++        for (final ServerPlayer player : this.level.players()) {
++            final com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent event = player.playerNaturallySpawnedEvent;
++            if (event != null && !event.isCancelled()) {
++                return true;
++            }
++        }
++        return false;
++    }
++    // Cartridge end
++
+     private void tickSpawningChunk(final LevelChunk chunk, final List<MobCategory> spawningCategories, final NaturalSpawner.SpawnState spawnCookie) {
+         ChunkPos chunkPos = chunk.getPos();
+         chunk.incrementInhabitedTime();
