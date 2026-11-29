@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Tue, 10 Nov 2026 14:36:49 +0100
+Subject: [PATCH] Nearby player broadcast
+
+
+diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
+index 62f57eb254321902692550d0a86c24292ef9e87d..f8a0ee048569af8951e83b99955bf8d5adcb40a1 100644
+--- a/net/minecraft/server/players/PlayerList.java
++++ b/net/minecraft/server/players/PlayerList.java
+@@ -937,11 +937,27 @@ public abstract class PlayerList {
+         final ResourceKey<Level> dimension,
+         final Packet<?> packet
+     ) {
++        // Cartridge start - Nearby player broadcast
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.nearbyPlayerBroadcast
++            && com.mineinabyss.cartridge.perf.NearbyPlayerLookup.applies(range) && this.server.isSameThread()) {
++            final ServerLevel level = this.server.getLevel(dimension);
++            final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> nearby = level == null ? null : com.mineinabyss.cartridge.perf.NearbyPlayerLookup.candidates(level, x, z, range);
++            for (int i = 0; nearby != null && i < nearby.size(); i++) {
++                this.cartridge$broadcastTo(nearby.getUnchecked(i), except, x, y, z, range, dimension, packet);
++            }
++            return;
++        }
+         for (int i = 0; i < this.players.size(); i++) {
+-            ServerPlayer player = this.players.get(i);
++            this.cartridge$broadcastTo(this.players.get(i), except, x, y, z, range, dimension, packet);
++        }
++    }
++
++    private void cartridge$broadcastTo(final ServerPlayer player, final @Nullable Player except, final double x, final double y, final double z, final double range, final ResourceKey<Level> dimension, final Packet<?> packet) {
++        {
++        // Cartridge end - Nearby player broadcast
+             // CraftBukkit start - Test if player receiving packet can see the source of the packet
+             if (except != null && !player.getBukkitEntity().canSee(except.getBukkitEntity())) {
+-               continue;
++               return; // Cartridge - Nearby player broadcast
+             }
+             // CraftBukkit end
+             if (player != except && player.level().dimension() == dimension) {

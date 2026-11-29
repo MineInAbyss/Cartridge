@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 01:07:34 +0100
+Subject: [PATCH] Nearest player lookups
+
+
+diff --git a/net/minecraft/server/level/ServerEntityGetter.java b/net/minecraft/server/level/ServerEntityGetter.java
+index cc6f4e2845ef1e95c765d65f17c8aa1b06652927..97d5d83ec02b5ff8173508e858c6150ccc4f80b3 100644
+--- a/net/minecraft/server/level/ServerEntityGetter.java
++++ b/net/minecraft/server/level/ServerEntityGetter.java
+@@ -16,12 +16,24 @@ public interface ServerEntityGetter extends EntityGetter {
+     ServerLevel getLevel();
+ 
+     default @Nullable Player getNearestPlayer(final TargetingConditions targetConditions, final LivingEntity source) {
++        // Cartridge start - Nearby player lookup
++        final double maxDistance = targetConditions.cartridge$maxTargetDistance();
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.nearbyPlayerLookup && com.mineinabyss.cartridge.perf.NearbyPlayerLookup.applies(maxDistance)) {
++            return com.mineinabyss.cartridge.perf.NearbyPlayerLookup.nearest(this.getLevel(), targetConditions, source, source.getX(), source.getY(), source.getZ(), maxDistance);
++        }
++        // Cartridge end - Nearby player lookup
+         return this.getNearestEntity(this.players(), targetConditions, source, source.getX(), source.getY(), source.getZ());
+     }
+ 
+     default @Nullable Player getNearestPlayer(
+         final TargetingConditions targetConditions, final LivingEntity source, final double x, final double y, final double z
+     ) {
++        // Cartridge start - Nearby player lookup
++        final double maxDistance = targetConditions.cartridge$maxTargetDistance();
++        if (com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.nearbyPlayerLookup && com.mineinabyss.cartridge.perf.NearbyPlayerLookup.applies(maxDistance)) {
++            return com.mineinabyss.cartridge.perf.NearbyPlayerLookup.nearest(this.getLevel(), targetConditions, source, x, y, z, maxDistance);
++        }
++        // Cartridge end - Nearby player lookup
+         return this.getNearestEntity(this.players(), targetConditions, source, x, y, z);
+     }
+ 
+diff --git a/net/minecraft/world/entity/ai/targeting/TargetingConditions.java b/net/minecraft/world/entity/ai/targeting/TargetingConditions.java
+index bd6d9fdeb468428bdf35e888be141293088228a4..111c4a1ade3c21f7b5af236526418b3fcd1e20b2 100644
+--- a/net/minecraft/world/entity/ai/targeting/TargetingConditions.java
++++ b/net/minecraft/world/entity/ai/targeting/TargetingConditions.java
+@@ -41,6 +41,15 @@ public class TargetingConditions {
+         return this;
+     }
+ 
++    // Cartridge start - Nearby player lookup
++    /**
++     * Farthest a target can be from a non-null targeter and still pass {@link #test}, under the same mob_visibility bound as the distance check there, or -1 when unbounded
++     */
++    public double cartridge$maxTargetDistance() {
++        return this.range > 0.0 ? Math.max(this.range, MIN_VISIBILITY_DISTANCE_FOR_INVISIBLE_TARGET) : -1.0;
++    }
++    // Cartridge end - Nearby player lookup
++
+     public TargetingConditions ignoreLineOfSight() {
+         this.checkLineOfSight = false;
+         return this;
+@@ -61,6 +70,15 @@ public class TargetingConditions {
+             return false;
+         }
+ 
++        // Cartridge start - reject far targets before the costly checks, the bound assumes no item has a mob_visibility above 1
++        if (targeter != null && this.range > 0.0) {
++            final double maxDistance = this.cartridge$maxTargetDistance();
++            if (targeter.distanceToSqr(target.getX(), target.getY(), target.getZ()) > maxDistance * maxDistance) {
++                return false;
++            }
++        }
++        // Cartridge end
++
+         if (!target.canBeSeenByAnyone()) {
+             return false;
+         }
+diff --git a/net/minecraft/world/level/EntityGetter.java b/net/minecraft/world/level/EntityGetter.java
+index cc938f43c4a5e947ed87ca2001cbaca4084bf64c..615499028cf52ac339ecdf950cb7194490e8d50b 100644
+--- a/net/minecraft/world/level/EntityGetter.java
++++ b/net/minecraft/world/level/EntityGetter.java
+@@ -119,6 +119,13 @@ public interface EntityGetter extends ca.spottedleaf.moonrise.patches.chunk_syst
+     // Paper end - Affects Spawning API
+ 
+     default @Nullable Player getNearestPlayer(final double x, final double y, final double z, final double range, final @Nullable Predicate<Entity> predicate) {
++        // Cartridge start - Nearby player lookup
++        if (this instanceof net.minecraft.server.level.ServerLevel serverLevel
++            && com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.nearbyPlayerLookup
++            && com.mineinabyss.cartridge.perf.NearbyPlayerLookup.applies(range)) {
++            return com.mineinabyss.cartridge.perf.NearbyPlayerLookup.nearest(serverLevel, x, y, z, range, predicate);
++        }
++        // Cartridge end - Nearby player lookup
+         double best = -1.0;
+         Player result = null;
+ 

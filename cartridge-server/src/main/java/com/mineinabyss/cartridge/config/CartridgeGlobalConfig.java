@@ -120,11 +120,15 @@ public final class CartridgeGlobalConfig {
 
     public static final class Performance {
         public final boolean inactiveDistantOrbs;
+        public final boolean nearbyPlayerLookup;
+        public final boolean nearbyPlayerBroadcast;
         public final boolean fastActivationRange;
         public final boolean inactiveIdleMobs;
 
         private Performance(final @Nullable ConfigurationSection section) {
             this.inactiveDistantOrbs = section != null && section.getBoolean("inactiveDistantOrbs", false);
+            this.nearbyPlayerLookup = section != null && section.getBoolean("nearbyPlayerLookup", false);
+            this.nearbyPlayerBroadcast = section != null && section.getBoolean("nearbyPlayerBroadcast", false);
             this.fastActivationRange = section != null && section.getBoolean("fastActivationRange", false);
             this.inactiveIdleMobs = section != null && section.getBoolean("inactiveIdleMobs", false);
         }
@@ -132,6 +136,10 @@ public final class CartridgeGlobalConfig {
         private void write(final ConfigurationSection section) {
             section.set("inactiveDistantOrbs", this.inactiveDistantOrbs);
             section.setComments("inactiveDistantOrbs", List.of("XP orbs that follow no player go inactive outside the misc activation range like other entities, and still age and despawn on time", "They stop drifting and merging until a player comes near, keep misc activation range at 8 or more so orbs a player could attract stay active"));
+            section.set("nearbyPlayerLookup", this.nearbyPlayerLookup);
+            section.setComments("nearbyPlayerLookup", List.of("Nearest player lookups with a range of up to 144 blocks only look at players tracked in nearby chunks instead of every player in the world", "When two players are at exactly the same distance a different one of them can be picked"));
+            section.set("nearbyPlayerBroadcast", this.nearbyPlayerBroadcast);
+            section.setComments("nearbyPlayerBroadcast", List.of("Sounds and other packets sent to players within a range of up to 144 blocks only look at players tracked in nearby chunks instead of every online player", "The same players get the same packets, only the order in which players are visited differs", "A broadcast from another thread visits every player as before"));
             section.set("fastActivationRange", this.fastActivationRange);
             section.setComments("fastActivationRange", List.of("Entity activation looks up nearby players in a grid once per ticking entity instead of collecting every entity around each player, with the same result"));
             section.set("inactiveIdleMobs", this.inactiveIdleMobs);
