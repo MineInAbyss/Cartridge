@@ -1,0 +1,125 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Wed, 4 Nov 2026 02:21:59 +0100
+Subject: [PATCH] Optimize goal selector
+
+
+diff --git a/net/minecraft/world/entity/ai/goal/GoalSelector.java b/net/minecraft/world/entity/ai/goal/GoalSelector.java
+index 0439543fbb25ddb974550fe9dbdaa479e330937d..e406a71b4600ede4ba2180e7700813ca838909e0 100644
+--- a/net/minecraft/world/entity/ai/goal/GoalSelector.java
++++ b/net/minecraft/world/entity/ai/goal/GoalSelector.java
+@@ -22,7 +22,11 @@ public class GoalSelector {
+         }
+     };
+     private final Map<Goal.Flag, WrappedGoal> lockedFlags = new EnumMap<>(Goal.Flag.class);
+-    private final Set<WrappedGoal> availableGoals = new ObjectLinkedOpenHashSet<>();
++    // Cartridge start - Optimize goal selector, from Leaf, chosen when the mob is created
++    private final com.mineinabyss.cartridge.perf.@org.jspecify.annotations.Nullable PriorityGoalSet cartridge$sortedGoals = com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.optimizeGoalSelector ? new com.mineinabyss.cartridge.perf.PriorityGoalSet() : null;
++    private final Set<WrappedGoal> availableGoals = this.cartridge$sortedGoals != null ? this.cartridge$sortedGoals : new ObjectLinkedOpenHashSet<>();
++    private final int[] cartridge$lockedPriorities = new int[Goal.Flag.values().length];
++    // Cartridge end - Optimize goal selector
+     private static final Goal.Flag[] GOAL_FLAG_VALUES = Goal.Flag.values(); // Paper - remove streams from GoalSelector
+     private final ca.spottedleaf.moonrise.common.set.OptimizedSmallEnumSet<net.minecraft.world.entity.ai.goal.Goal.Flag> goalTypes = new ca.spottedleaf.moonrise.common.set.OptimizedSmallEnumSet<>(Goal.Flag.class); // Paper - remove streams from GoalSelector
+     private int curRate; // Paper - EAR 2
+@@ -82,6 +86,12 @@ public class GoalSelector {
+     }
+ 
+     public void tick() {
++        // Cartridge start - Optimize goal selector
++        if (this.cartridge$sortedGoals != null) {
++            this.cartridge$tickSorted(this.cartridge$sortedGoals);
++            return;
++        }
++        // Cartridge end - Optimize goal selector
+         ProfilerFiller profiler = Profiler.get();
+         profiler.push("goalCleanup");
+ 
+@@ -117,9 +127,88 @@ public class GoalSelector {
+         this.tickRunningGoals(true);
+     }
+ 
++    // Cartridge start - Optimize goal selector
++    /**
++     * Same selection as {@link #tick()}, walking goals in priority order with the locked flag priorities in an array.
++     * A goal is skipped when any of its flags is disabled or held by a goal it cannot replace, which is goalCanBeReplacedForAllFlags
++     */
++    private void cartridge$tickSorted(final com.mineinabyss.cartridge.perf.PriorityGoalSet goals) {
++        ProfilerFiller profiler = Profiler.get();
++        profiler.push("goalCleanup");
++        final long disabled = this.goalTypes.getBackingSet();
++        // Goals can add or remove goals from canUse, start, stop and tick, so the array and size are read again for every goal
++        for (int i = 0; i < goals.size(); i++) {
++            final WrappedGoal goal = goals.elements()[i];
++            if (goal.isRunning() && ((disabled & goal.getFlags().getBackingSet()) != 0L || !goal.canContinueToUse())) {
++                goal.stop();
++            }
++        }
++
++        final int[] lockedPriorities = this.cartridge$lockedPriorities;
++        for (int i = 0; i < GOAL_FLAG_VALUES.length; i++) {
++            final Goal.Flag flag = GOAL_FLAG_VALUES[i];
++            final WrappedGoal locked = this.lockedFlags.get(flag);
++            if (locked == null) {
++                lockedPriorities[i] = Integer.MAX_VALUE;
++            } else if (!locked.isRunning()) {
++                this.lockedFlags.remove(flag);
++                lockedPriorities[i] = Integer.MAX_VALUE;
++            } else {
++                // canBeReplacedBy needs an interruptable goal and a strictly lower priority
++                lockedPriorities[i] = locked.isInterruptable() ? locked.getPriority() : Integer.MIN_VALUE;
++            }
++        }
++        profiler.pop();
++        profiler.push("goalUpdate");
++
++        for (int i = 0; i < goals.size(); i++) {
++            final WrappedGoal goal = goals.elements()[i];
++            if (goal.isRunning()) {
++                continue;
++            }
++            final long flags = goal.getFlags().getBackingSet();
++            if ((disabled & flags) != 0L || !cartridge$replaceable(flags, goal.getPriority(), lockedPriorities) || !goal.canUse()) {
++                continue;
++            }
++            for (long iter = flags; iter != 0L; iter &= iter - 1) {
++                final int bit = Long.numberOfTrailingZeros(iter);
++                final WrappedGoal locked = this.lockedFlags.put(GOAL_FLAG_VALUES[bit], goal);
++                if (locked != null) {
++                    locked.stop();
++                }
++                lockedPriorities[bit] = goal.isInterruptable() ? goal.getPriority() : Integer.MIN_VALUE;
++            }
++            goal.start();
++        }
++        profiler.pop();
++        this.tickRunningGoals(true);
++    }
++
++    private static boolean cartridge$replaceable(final long flags, final int priority, final int[] lockedPriorities) {
++        for (long iter = flags; iter != 0L; iter &= iter - 1) {
++            if (priority >= lockedPriorities[Long.numberOfTrailingZeros(iter)]) {
++                return false;
++            }
++        }
++        return true;
++    }
++    // Cartridge end - Optimize goal selector
++
+     public void tickRunningGoals(final boolean forceTickAllRunningGoals) {
+         ProfilerFiller profiler = Profiler.get();
+         profiler.push("goalTick");
++        // Cartridge start - Optimize goal selector
++        if (this.cartridge$sortedGoals != null) {
++            for (int i = 0; i < this.cartridge$sortedGoals.size(); i++) {
++                final WrappedGoal goal = this.cartridge$sortedGoals.elements()[i];
++                if (goal.isRunning() && (forceTickAllRunningGoals || goal.requiresUpdateEveryTick())) {
++                    goal.tick();
++                }
++            }
++            profiler.pop();
++            return;
++        }
++        // Cartridge end - Optimize goal selector
+ 
+         for (WrappedGoal goal : this.availableGoals) {
+             if (goal.isRunning() && (forceTickAllRunningGoals || goal.requiresUpdateEveryTick())) {

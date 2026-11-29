@@ -136,6 +136,7 @@ public final class CartridgeGlobalConfig {
         public final boolean nearbyPlayerBroadcast;
         public final List<String> noRandomTickBlocks;
         public final boolean skipZeroMovement;
+        public final boolean optimizeGoalSelector;
         public final boolean fastActivationRange;
         public final int inWallCheckInterval;
         public final boolean skipUnusedSpawnState;
@@ -163,6 +164,7 @@ public final class CartridgeGlobalConfig {
             this.nearbyPlayerBroadcast = section != null && section.getBoolean("nearbyPlayerBroadcast", false);
             this.noRandomTickBlocks = section == null ? List.of() : List.copyOf(section.getStringList("noRandomTickBlocks"));
             this.skipZeroMovement = section != null && section.getBoolean("skipZeroMovement", false);
+            this.optimizeGoalSelector = section != null && section.getBoolean("optimizeGoalSelector", false);
             this.fastActivationRange = section != null && section.getBoolean("fastActivationRange", false);
             this.inWallCheckInterval = section == null ? 1 : Math.max(1, section.getInt("inWallCheckInterval", 1));
             this.skipUnusedSpawnState = section != null && section.getBoolean("skipUnusedSpawnState", false);
@@ -215,6 +217,8 @@ public final class CartridgeGlobalConfig {
             section.setComments("noRandomTickBlocks", List.of("Blocks that never random tick, for example minecraft:grass_block and minecraft:mycelium to stop grass spreading and dying, bonemeal still works", "Read at startup only, a change needs a restart"));
             section.set("skipZeroMovement", this.skipZeroMovement);
             section.setComments("skipZeroMovement", List.of("Entity moves with a zero delta and an unchanged bounding box skip collision, and only reset the collision and ground flags as a zero move would"));
+            section.set("optimizeGoalSelector", this.optimizeGoalSelector);
+            section.setComments("optimizeGoalSelector", List.of("Mob goals are kept sorted by priority and picked with flag bitmasks, goals of equal priority keep their order", "A lower priority goal is no longer started and then replaced by a higher one in the same tick, so it skips that start and stop and its canUse call", "Applies to mobs created after it is turned on"));
             section.set("fastActivationRange", this.fastActivationRange);
             section.setComments("fastActivationRange", List.of("Entity activation looks up nearby players in a grid once per ticking entity instead of collecting every entity around each player, with the same result"));
             section.set("inWallCheckInterval", this.inWallCheckInterval);
