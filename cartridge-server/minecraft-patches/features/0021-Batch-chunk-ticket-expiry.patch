@@ -5,10 +5,10 @@ Subject: [PATCH] Batch chunk ticket expiry
 
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
-index e984597384eba6b8ac877f2803bdbed754ac7ba8..530ad178b158a320f11be4dfc06fe771c26c28b4 100644
+index 4b9b5b4cb02f28978a907cc8dc5ea612e7f077bf..1914708f36b261aa089a828c54d0082261a32a5f 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
-@@ -84,6 +84,7 @@ public final class ChunkHolderManager {
+@@ -85,6 +85,7 @@ public final class ChunkHolderManager {
      private final ServerLevel world;
      private final ChunkTaskScheduler taskScheduler;
      private long currentTick;
@@ -16,7 +16,7 @@ index e984597384eba6b8ac877f2803bdbed754ac7ba8..530ad178b158a320f11be4dfc06fe771
  
      private final ArrayDeque<NewChunkHolder> pendingFullLoadUpdate = new ArrayDeque<>();
      private final MultiThreadedQueue<NewChunkHolder> offThreadPendingFullLoadUpdate = new MultiThreadedQueue<>();
-@@ -814,19 +815,33 @@ public final class ChunkHolderManager {
+@@ -815,19 +816,33 @@ public final class ChunkHolderManager {
      }
  
      // ret true if expired
@@ -53,7 +53,7 @@ index e984597384eba6b8ac877f2803bdbed754ac7ba8..530ad178b158a320f11be4dfc06fe771
          final int sectionShift = ((ChunkSystemServerLevel)this.world).moonrise$getRegionChunkShift();
  
          final List<ChunkProgressionTask> scheduledTasks = new ArrayList<>();
-@@ -873,7 +888,7 @@ public final class ChunkHolderManager {
+@@ -874,7 +889,7 @@ public final class ChunkHolderManager {
                      if (tickets.size() > removedList.length) {
                          removedList = new Ticket[tickets.size()];
                      }

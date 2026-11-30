@@ -25,10 +25,10 @@ index 78a2230b0b46bc7ffb6476f38eb65c9be135ae18..c5310a67c6cc1a73d68a4e3b891e9579
              profiler.popPush("customSpawners");
              this.level.tickCustomSpawners(this.spawnEnemies);
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 65a2b1e589a29d9dc7d4ca7b110e29142fa0c5d2..0918aa1305d6eb897dabc69fe4f0c70404e174b6 100644
+index 09028078c2a4242f847bb5c1d73206b7c0cd5506..e57f91e9c2fca93e0879807ec566232c41a45d85 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -970,8 +970,6 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -972,8 +972,6 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      }
  
      // Paper start - optimise random ticking
@@ -37,7 +37,7 @@ index 65a2b1e589a29d9dc7d4ca7b110e29142fa0c5d2..0918aa1305d6eb897dabc69fe4f0c704
      private void optimiseRandomTick(final LevelChunk chunk, final int tickSpeed) {
          final LevelChunkSection[] sections = chunk.getSections();
          final int minSection = ca.spottedleaf.moonrise.common.util.WorldUtil.getMinSection((ServerLevel)(Object)this);
-@@ -1028,6 +1026,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1030,6 +1028,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          return this.entityTickList;
      }
      // Cartridge end - Fast activation range

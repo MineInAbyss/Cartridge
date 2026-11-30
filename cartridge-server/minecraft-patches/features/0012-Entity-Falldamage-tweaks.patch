@@ -5,10 +5,10 @@ Subject: [PATCH] Entity Falldamage tweaks
 
 
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index 7a5b68b0e5c20eaa9609ef6280867380ffcded2c..2a5666d22d1d816b81b6e458eb0ee9d486f69f10 100644
+index c94c4e5cff436cf390ff2d56ef28cfc41fc79697..f6d0f62e2053c819d1e17d2a9900d431de20c6d7 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -1911,7 +1911,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1915,7 +1915,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          super.onExplosionHit(explosionCausedBy);
          this.currentExplosionImpactPos = this.position();
          this.currentExplosionCause = explosionCausedBy;
@@ -18,7 +18,7 @@ index 7a5b68b0e5c20eaa9609ef6280867380ffcded2c..2a5666d22d1d816b81b6e458eb0ee9d4
  
      @Override
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index 17d046adbab6e4fdaec878a3c024a171216140a9..9a0641e84afba5331d154f8ab8c959d4d34bff85 100644
+index a87c51329a8e7ac9c6694aa4bd19f13cce1ffa70..70a7e2cc759f4d0d25b94f82cdd0f3b536c83770 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 @@ -1775,7 +1775,7 @@ public class ServerGamePacketListenerImpl
@@ -109,10 +109,10 @@ index 1fcc1b8a099e2e0400ccdd8e9947e31ff21839e6..01a8817c7b244f048a433930a174fa0c
              if (removalReason == null || removalReason.shouldDestroy()) {
                  this.level().gameEvent(this, GameEvent.ENTITY_DISMOUNT, oldVehicle.position);
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index f4034b868531f2ccc080f7c8b2f604592b0c0289..257d46688f1dc3756c77b13d2250bf0f1150b2ef 100644
+index 1465d5ff000587c7499096cb7a480a9be08de5bf..bc375d57d11da02472a1a0329654f19ce0c7286e 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -3787,7 +3787,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3788,7 +3788,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          AABB beforeTravelBox = this.getBoundingBox();
          Vec3 input = new Vec3(this.xxa, this.yya, this.zza);
          if (this.hasEffect(MobEffects.SLOW_FALLING) || this.hasEffect(MobEffects.LEVITATION)) {
@@ -121,7 +121,7 @@ index f4034b868531f2ccc080f7c8b2f604592b0c0289..257d46688f1dc3756c77b13d2250bf0f
          }
  
          if (this.getControllingPassenger() instanceof Player controller && this.isAlive()) {
-@@ -4012,7 +4012,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -4013,7 +4013,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      @Override
      public void rideTick() {
          super.rideTick();

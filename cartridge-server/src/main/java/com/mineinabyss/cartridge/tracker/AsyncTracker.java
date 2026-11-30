@@ -31,6 +31,7 @@ public final class AsyncTracker {
     public static final int DEFER_ITEM_FRAME_MAP = 1;
     public static final int DEFER_PLAYER_VELOCITY = 1 << 1;
     public static final int DEFER_ATTRIBUTES = 1 << 2;
+    public static final int DEFER_FRAME_MAP_VIEWERS = 1 << 3;
 
     private static final Logger LOGGER = LogUtils.getClassLogger();
     private static final int BATCH_SIZE = 16;
@@ -397,6 +398,9 @@ public final class AsyncTracker {
                     } else {
                         tracker.updatePlayer(player);
                     }
+                }
+                if ((changes.deferred & DEFER_FRAME_MAP_VIEWERS) != 0) {
+                    tracker.serverEntity.updateFrameMapViewers();
                 }
                 if ((changes.deferred & DEFER_ITEM_FRAME_MAP) != 0) {
                     tracker.serverEntity.tickItemFrameMap();

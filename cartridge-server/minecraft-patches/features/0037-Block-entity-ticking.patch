@@ -5,10 +5,10 @@ Subject: [PATCH] Block entity ticking
 
 
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index beb001b2732a96d9aea0c2d50b8094cb001769da..d8fd96f7711587f24692981f1a85ce954dc6cbc6 100644
+index 5f89c41d638e8881760865fa917fc27ff2baeaab..28d813aba260efa520db6882bed6e4368c8db305 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -2564,12 +2564,21 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -2566,12 +2566,21 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
              );
      }
  

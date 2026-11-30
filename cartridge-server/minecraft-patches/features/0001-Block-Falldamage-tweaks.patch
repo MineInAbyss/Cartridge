@@ -69,7 +69,7 @@ index 6da0352bff6d76779aa01655fac98b6b9b319a66..10f1782f9f88a82b98cd87c187fcef9d
 +    // Cartridge end
  }
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index 1137be30f125cb79f05f3e5c104cdf8cca979ff1..b27ba3266c586f46b40948808c8ca87e3789a432 100644
+index 3858cc2c5a6af580696525b0d4d57afbd7c31daf..02a54ea9f731e5297f6b97f42d654f5a332fd4cf 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
 @@ -477,6 +477,10 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
@@ -84,7 +84,7 @@ index 1137be30f125cb79f05f3e5c104cdf8cca979ff1..b27ba3266c586f46b40948808c8ca87e
          super(level, gameProfile);
          this.server = server;
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index 528c22872f793e58bd6dbf8195a2f6b72ef61037..17d046adbab6e4fdaec878a3c024a171216140a9 100644
+index e3285c9b0f62f7b7783ac514e3817b7de76d2e20..a87c51329a8e7ac9c6694aa4bd19f13cce1ffa70 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 @@ -149,6 +149,7 @@ import net.minecraft.server.level.ServerLevel;
@@ -156,10 +156,10 @@ index bea975af0b8be42883bac92d0366cf93ebadc0fc..37cfdd064fd791d598392c05cf556b91
      }
  
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index a0d10e4c3f78128029125bae8e8e476208f28d42..5f6563f4046f75c3f94a52238a10f040f0fbe0be 100644
+index 0aabee33497faf8179bfa0f79a52e017ccd2eb5c..0fb57abee9699c2ae399533b15af0cff244ed23f 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -2169,11 +2169,18 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -2170,11 +2170,18 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      }
  
      public Optional<BlockPos> getLastClimbablePos() {

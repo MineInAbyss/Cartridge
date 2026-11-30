@@ -125,10 +125,10 @@ index 829f7685904fd741e00403647ae76d32275c34a3..36f5ac35bbbe8c31e4de3494a31e0408
 +    // Cartridge end - Inactive idle mobs
  }
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index f0a1705dbd3a0b1dde759f76b6187fc5b7100dbd..65a2b1e589a29d9dc7d4ca7b110e29142fa0c5d2 100644
+index 92792ea6c2ce6c839b6da1de0ea49313662e291d..09028078c2a4242f847bb5c1d73206b7c0cd5506 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -1021,6 +1021,13 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1023,6 +1023,13 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      }
      // Paper end - optimise random ticking
  

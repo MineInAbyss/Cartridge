@@ -5,10 +5,10 @@ Subject: [PATCH] Dimension Changes
 
 
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 78a90480c02a09c63b745c3dd0c9159509532193..f0a1705dbd3a0b1dde759f76b6187fc5b7100dbd 100644
+index 032af705f18c72daa94d6b9afd6bce991d0aa090..92792ea6c2ce6c839b6da1de0ea49313662e291d 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -3059,7 +3059,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -3035,7 +3035,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      // Paper end - optimize redstone (Alternate Current)
  
      public boolean isAllowedToEnterPortal(final Level toLevel) {

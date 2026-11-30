@@ -6,10 +6,10 @@ Subject: [PATCH] Optimize mob despawn
 Ported from Leaf (Winds-Studio/Leaf) patch "optimize mob despawn". Only the nearest player lookup is replaced, the vanilla despawn logic is kept.
 
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 0918aa1305d6eb897dabc69fe4f0c70404e174b6..beb001b2732a96d9aea0c2d50b8094cb001769da 100644
+index e57f91e9c2fca93e0879807ec566232c41a45d85..5f89c41d638e8881760865fa917fc27ff2baeaab 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -890,6 +890,12 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -892,6 +892,12 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
              }
  
              io.papermc.paper.entity.activation.ActivationRange.activateEntities(this); // Paper - EAR
@@ -22,7 +22,7 @@ index 0918aa1305d6eb897dabc69fe4f0c70404e174b6..beb001b2732a96d9aea0c2d50b8094cb
              this.entityTickList
                  .forEach(
                      entity -> {
-@@ -916,6 +922,11 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -918,6 +924,11 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
                          }
                      }
                  );
@@ -34,7 +34,7 @@ index 0918aa1305d6eb897dabc69fe4f0c70404e174b6..beb001b2732a96d9aea0c2d50b8094cb
              if (this.paperConfig().unsupportedSettings.ticking.blockEntities) { // Paper - option to disable ticking
              profiler.popPush("blockEntities");
              this.tickBlockEntities();
-@@ -1019,6 +1030,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1021,6 +1032,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      }
      // Paper end - optimise random ticking
  

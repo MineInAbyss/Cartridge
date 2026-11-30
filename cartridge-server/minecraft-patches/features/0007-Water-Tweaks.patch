@@ -5,7 +5,7 @@ Subject: [PATCH] Water Tweaks
 
 
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index b27ba3266c586f46b40948808c8ca87e3789a432..7a5b68b0e5c20eaa9609ef6280867380ffcded2c 100644
+index 02a54ea9f731e5297f6b97f42d654f5a332fd4cf..c94c4e5cff436cf390ff2d56ef28cfc41fc79697 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
 @@ -479,6 +479,9 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
@@ -38,7 +38,7 @@ index b27ba3266c586f46b40948808c8ca87e3789a432..7a5b68b0e5c20eaa9609ef6280867380
          this.trackEnteredOrExitedLavaOnVehicle();
          this.updatePlayerAttributes();
          this.advancements.flushDirty(this, true);
-@@ -1063,9 +1079,61 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1067,9 +1083,61 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          }
  
          this.startingToFallPosition = null;
@@ -197,7 +197,7 @@ index 37cfdd064fd791d598392c05cf556b912382d538..1fcc1b8a099e2e0400ccdd8e9947e31f
              this.fallDistance = 1.0;
          }
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index 5f6563f4046f75c3f94a52238a10f040f0fbe0be..f4034b868531f2ccc080f7c8b2f604592b0c0289 100644
+index 0fb57abee9699c2ae399533b15af0cff244ed23f..1465d5ff000587c7499096cb7a480a9be08de5bf 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
 @@ -386,6 +386,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin

@@ -17,10 +17,10 @@ index 137aa98da2fb05f1a8b469ec4739c2feb056d116..3b7018c2c446c95b1a1939a11eaaecbc
      }
  }
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index 257d46688f1dc3756c77b13d2250bf0f1150b2ef..653592c840b48de5370ff5f2ef2f044b98b30796 100644
+index bc375d57d11da02472a1a0329654f19ce0c7286e..959c007930fcc511720b62997f0409f95f584588 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -1512,8 +1512,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1513,8 +1513,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
                  return false;
              }
              if (this instanceof ServerPlayer && event.getDamage() == 0 && originalDamage == 0) return false; // Paper - revert to vanilla damage - players are not affected by damage that is 0 - skip damage if the vanilla damage is 0 and was not modified by plugins in the event.
@@ -35,7 +35,7 @@ index 257d46688f1dc3756c77b13d2250bf0f1150b2ef..653592c840b48de5370ff5f2ef2f044b
              // this.actuallyHurt(level, source, damage);
              // CraftBukkit end
              this.hurtDuration = 10;
-@@ -2380,6 +2386,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -2381,6 +2387,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return damage;
      }
  
@@ -49,10 +49,10 @@ index 257d46688f1dc3756c77b13d2250bf0f1150b2ef..653592c840b48de5370ff5f2ef2f044b
          if (damageSource.is(DamageTypeTags.BYPASSES_EFFECTS)) {
              return damage;
 diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
-index 4ba3fb85b0473b4e7aa237701034d25f84e955cd..197b7a8ecec3b646f142747cea912585f9bce260 100644
+index 61609199068ac89ee4fcb9890fa75c720b6c0408..d92b19e97f209a2b303bbe47be1318bb57d46dff 100644
 --- a/net/minecraft/world/entity/player/Player.java
 +++ b/net/minecraft/world/entity/player/Player.java
-@@ -797,6 +797,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+@@ -835,6 +835,7 @@ public abstract class Player extends Avatar implements ContainerUser {
  
      @Override
      protected void hurtArmor(final DamageSource damageSource, final float damage) {
@@ -60,7 +60,7 @@ index 4ba3fb85b0473b4e7aa237701034d25f84e955cd..197b7a8ecec3b646f142747cea912585
          this.doHurtEquipment(damageSource, damage, EquipmentSlot.FEET, EquipmentSlot.LEGS, EquipmentSlot.CHEST, EquipmentSlot.HEAD);
      }
  
-@@ -805,6 +806,46 @@ public abstract class Player extends Avatar implements ContainerUser {
+@@ -843,6 +844,46 @@ public abstract class Player extends Avatar implements ContainerUser {
          this.doHurtEquipment(damageSource, damage, EquipmentSlot.HEAD);
      }
  
