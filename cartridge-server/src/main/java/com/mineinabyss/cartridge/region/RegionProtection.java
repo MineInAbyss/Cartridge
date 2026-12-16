@@ -562,7 +562,7 @@ public final class RegionProtection {
         if (type == Material.SNOW || type == Material.SNOW_BLOCK) return RegionFlag.SNOW_MELT;
         if (type == Material.ICE) return RegionFlag.ICE_MELT;
         if (type == Material.FROSTED_ICE) return RegionFlag.FROSTED_ICE_MELT;
-        if (type == Material.FARMLAND) return RegionFlag.SOIL_DRY;
+        if (type == Material.FARMLAND) return RegionFlag.FARMLAND_DECAY;
         if (Tag.CORALS.isTagged(type) || Tag.CORAL_BLOCKS.isTagged(type) || Tag.WALL_CORALS.isTagged(type)) return RegionFlag.CORAL_FADE;
         return null;
     }

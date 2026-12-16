@@ -90,7 +90,7 @@ public enum RegionFlag {
     ROCK_GROWTH(null, false),
     SCULK_GROWTH(null, false),
     CROP_GROWTH(null, false),
-    SOIL_DRY(null, false),
+    FARMLAND_DECAY(null, false),
     MOISTURE_CHANGE(null, false),
     CORAL_FADE(null, false),
     COPPER_FADE(null, false),
