@@ -2,13 +2,17 @@ package com.mineinabyss.cartridge.region;
 
 import io.papermc.paper.event.player.AsyncChatEvent;
 import java.lang.reflect.Method;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Tag;
@@ -142,6 +146,8 @@ public final class RegionProtection {
         Material.LEVER, Material.REPEATER, Material.COMPARATOR, Material.DAYLIGHT_DETECTOR, Material.NOTE_BLOCK
     );
     private static final Set<Material> LAVA_HARDEN = Set.of(Material.OBSIDIAN, Material.COBBLESTONE, Material.STONE, Material.BASALT);
+    private static final int PVP_MESSAGE_COOLDOWN_TICKS = 20;
+    private static final Map<UUID, Integer> LAST_PVP_MESSAGE = new HashMap<>();
 
     private static final List<Case<?>> CASES = List.of(
         on(AsyncChatEvent.class, (regions, e) -> chat(regions, e)),
@@ -157,7 +163,10 @@ public final class RegionProtection {
         on(PlayerMoveEvent.class, (regions, e) -> move(regions, e)),
         on(PlayerJoinEvent.class, (regions, e) -> RegionPlayerSettings.refresh(regions, e.getPlayer(), e.getPlayer().getLocation())),
         on(PlayerRespawnEvent.class, (regions, e) -> RegionPlayerSettings.moved(regions, e.getPlayer(), e.getRespawnLocation())),
-        on(PlayerQuitEvent.class, (regions, e) -> RegionPlayerSettings.quit(e.getPlayer())),
+        on(PlayerQuitEvent.class, (regions, e) -> {
+            RegionPlayerSettings.quit(e.getPlayer());
+            LAST_PVP_MESSAGE.remove(e.getPlayer().getUniqueId());
+        }),
         on(PlayerAttemptPickupItemEvent.class, (regions, e) -> check(regions, e, e.getPlayer(), e.getItem().getLocation(), RegionFlag.ITEM_PICKUP)),
         on(PlayerDropItemEvent.class, (regions, e) -> check(regions, e, e.getPlayer(), e.getPlayer().getLocation(), RegionFlag.ITEM_DROP)),
 
@@ -461,6 +470,7 @@ public final class RegionProtection {
                 if (attacker instanceof Player source && source != player
                     && (!regions.isAllowed(source, location, RegionFlag.PVP) || !regions.isAllowed(source, source.getLocation(), RegionFlag.PVP))) {
                     event.setCancelled(true);
+                    tellPvpDenied(source);
                     return;
                 }
 
@@ -489,6 +499,14 @@ public final class RegionProtection {
             default -> {
             }
         }
+    }
+
+    private static void tellPvpDenied(final Player player) {
+        final int tick = Bukkit.getCurrentTick();
+        final Integer last = LAST_PVP_MESSAGE.get(player.getUniqueId());
+        if (last != null && tick - last < PVP_MESSAGE_COOLDOWN_TICKS) return;
+        LAST_PVP_MESSAGE.put(player.getUniqueId(), tick);
+        player.sendMessage(Component.text("PvP isn't enabled in this region", NamedTextColor.RED));
     }
 
     private static @Nullable RegionFlag hangingDestroyFlag(final Hanging hanging) {
