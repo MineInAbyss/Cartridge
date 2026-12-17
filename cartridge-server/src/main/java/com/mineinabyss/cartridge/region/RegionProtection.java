@@ -27,6 +27,7 @@ import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.BreezeWindCharge;
 import org.bukkit.entity.ChestBoat;
 import org.bukkit.entity.Creeper;
+import org.bukkit.entity.EnderCrystal;
 import org.bukkit.entity.EnderDragon;
 import org.bukkit.entity.Enderman;
 import org.bukkit.entity.Entity;
@@ -72,6 +73,7 @@ import org.bukkit.event.block.MoistureChangeEvent;
 import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityDamageByBlockEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
@@ -83,6 +85,7 @@ import org.bukkit.event.entity.LingeringPotionSplashEvent;
 import org.bukkit.event.entity.PotionSplashEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.hanging.HangingBreakByEntityEvent;
+import org.bukkit.event.hanging.HangingBreakEvent;
 import org.bukkit.event.hanging.HangingPlaceEvent;
 import org.bukkit.event.player.PlayerAttemptPickupItemEvent;
 import org.bukkit.event.player.PlayerBedEnterEvent;
@@ -188,12 +191,19 @@ public final class RegionProtection {
         on(HangingPlaceEvent.class, (regions, e) -> check(regions, e, e.getPlayer(), e.getEntity().getLocation(), RegionFlag.BLOCK_PLACE)),
         on(EntityPlaceEvent.class, (regions, e) -> check(regions, e, e.getPlayer(), e.getEntity().getLocation(), e.getEntity() instanceof Vehicle ? RegionFlag.VEHICLE_PLACE : RegionFlag.BLOCK_PLACE)),
         on(HangingBreakByEntityEvent.class, (regions, e) -> {
+            final Location location = e.getEntity().getLocation();
+            if (e.getCause() == HangingBreakEvent.RemoveCause.EXPLOSION) deny(regions, e, location, explosiveFlag(e.getRemover()));
             final Player player = attackingPlayer(e.getRemover());
             if (player != null) {
-                check(regions, e, player, e.getEntity().getLocation(), RegionFlag.BLOCK_BREAK);
+                check(regions, e, player, location, RegionFlag.BLOCK_BREAK);
             } else if (e.getRemover() != null) {
-                deny(regions, e, e.getEntity().getLocation(), hangingDestroyFlag(e.getEntity()));
+                deny(regions, e, location, hangingDestroyFlag(e.getEntity()));
             }
+        }),
+        when(HangingBreakEvent.class, (regions, e) -> {
+            if (e.getCause() != HangingBreakEvent.RemoveCause.EXPLOSION) return false;
+            deny(regions, e, e.getEntity().getLocation(), RegionFlag.OTHER_EXPLOSION);
+            return true;
         }),
         on(VehicleDamageEvent.class, (regions, e) -> check(regions, e, attackingPlayer(e.getAttacker()), e.getVehicle().getLocation(), RegionFlag.VEHICLE_DESTROY)),
         on(VehicleDestroyEvent.class, (regions, e) -> check(regions, e, attackingPlayer(e.getAttacker()), e.getVehicle().getLocation(), RegionFlag.VEHICLE_DESTROY)),
@@ -464,6 +474,11 @@ public final class RegionProtection {
             event.setCancelled(true);
             return;
         }
+        final RegionFlag explosion = explosionDamageFlag(event);
+        if (explosion != null && regions.isDenied(location, explosion)) {
+            event.setCancelled(true);
+            return;
+        }
 
         switch (victim) {
             case Player player -> {
@@ -507,6 +522,26 @@ public final class RegionProtection {
         if (last != null && tick - last < PVP_MESSAGE_COOLDOWN_TICKS) return;
         LAST_PVP_MESSAGE.put(player.getUniqueId(), tick);
         player.sendMessage(Component.text("PvP isn't enabled in this region", NamedTextColor.RED));
+    }
+
+    /**
+     * Only player made explosives are covered, so explosions from mob abilities and plugins without a source block still hurt
+     */
+    private static @Nullable RegionFlag explosionDamageFlag(final EntityDamageEvent event) {
+        return switch (event.getCause()) {
+            case ENTITY_EXPLOSION -> explosiveFlag(event.getDamageSource().getDirectEntity());
+            case BLOCK_EXPLOSION -> event instanceof EntityDamageByBlockEvent byBlock && byBlock.getDamagerBlockState() != null ? RegionFlag.OTHER_EXPLOSION : null;
+            default -> null;
+        };
+    }
+
+    private static @Nullable RegionFlag explosiveFlag(final @Nullable Entity entity) {
+        return switch (entity) {
+            case TNTPrimed ignored -> RegionFlag.TNT;
+            case ExplosiveMinecart ignored -> RegionFlag.TNT;
+            case EnderCrystal ignored -> RegionFlag.OTHER_EXPLOSION;
+            case null, default -> null;
+        };
     }
 
     private static @Nullable RegionFlag hangingDestroyFlag(final Hanging hanging) {
