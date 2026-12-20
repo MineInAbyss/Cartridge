@@ -49,10 +49,10 @@ index bc375d57d11da02472a1a0329654f19ce0c7286e..959c007930fcc511720b62997f0409f9
          if (damageSource.is(DamageTypeTags.BYPASSES_EFFECTS)) {
              return damage;
 diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
-index 61609199068ac89ee4fcb9890fa75c720b6c0408..d92b19e97f209a2b303bbe47be1318bb57d46dff 100644
+index 49c63e883dca648a4ad6329b37da02b1aeeb95ac..82153ec5c9d04962383ae86f3e74416401ebd07d 100644
 --- a/net/minecraft/world/entity/player/Player.java
 +++ b/net/minecraft/world/entity/player/Player.java
-@@ -835,6 +835,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+@@ -844,6 +844,7 @@ public abstract class Player extends Avatar implements ContainerUser {
  
      @Override
      protected void hurtArmor(final DamageSource damageSource, final float damage) {
@@ -60,7 +60,7 @@ index 61609199068ac89ee4fcb9890fa75c720b6c0408..d92b19e97f209a2b303bbe47be1318bb
          this.doHurtEquipment(damageSource, damage, EquipmentSlot.FEET, EquipmentSlot.LEGS, EquipmentSlot.CHEST, EquipmentSlot.HEAD);
      }
  
-@@ -843,6 +844,46 @@ public abstract class Player extends Avatar implements ContainerUser {
+@@ -852,6 +853,46 @@ public abstract class Player extends Avatar implements ContainerUser {
          this.doHurtEquipment(damageSource, damage, EquipmentSlot.HEAD);
      }
  

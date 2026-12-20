@@ -144,10 +144,10 @@ index 6baa9d2a8af7901d47964e6d7ad53ea7963ceeef..5966c8b9fe5d4c9636cb314946d22ba0
      public void returnToWorld() {
          this.prepareSpawnTask = new PrepareSpawnTask(this.server, this.gameProfile, this); // Paper - pass full GameProfile & listener for events
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index 734d0c18f6cf8bdae749f2496f3be1bb82b0636f..70e37aa42d8b80c8c0fb30f36d2480d0315aa825 100644
+index 0542cce8ac6007fa8b3e3e8dbd1b0d6dc485aa4a..1275c093b5b26d663c42751af1ca85b4e8f04f49 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -3757,6 +3757,7 @@ public class ServerGamePacketListenerImpl
+@@ -3767,6 +3767,7 @@ public class ServerGamePacketListenerImpl
                  listener // Paper
              );
          new io.papermc.paper.event.connection.configuration.PlayerConnectionReconfigureEvent(listener.paperConnection).callEvent(); // Paper

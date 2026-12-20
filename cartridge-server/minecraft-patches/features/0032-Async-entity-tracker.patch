@@ -171,7 +171,7 @@ index fd0b9f20fbdd523d51550fd6009b5011e6e7e6e6..c21d155e9e7e9a35c08022e20d8d0de0
              return ChunkMap.this.level.getServer().getScaledTrackingDistance(range);
          }
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index 48eaad3bf8093d921812a126a9414b23d1fd5bf8..68f085c3c6ee49e541b7f33ac85355ef7f051f6b 100644
+index a2317244b127d3f450cb7fd70c0f1ac9029c4e8e..e0b5270f8eb42f23df8873703aaa27c007bc33eb 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
 @@ -114,12 +114,22 @@ public class ServerEntity {
@@ -198,7 +198,7 @@ index 48eaad3bf8093d921812a126a9414b23d1fd5bf8..68f085c3c6ee49e541b7f33ac85355ef
          List<Entity> passengers = this.entity.getPassengers();
          if (!passengers.equals(this.lastPassengers)) {
              this.synchronizer.sendToTrackingPlayers(new ClientboundSetPassengersPacket(this.entity));
-@@ -132,19 +142,22 @@ public class ServerEntity {
+@@ -132,21 +142,23 @@ public class ServerEntity {
          }
  
          if (!this.trackedPlayers.isEmpty() && this.entity instanceof ItemFrame frame /*&& this.tickCount % 10 == 0*/) { // CraftBukkit - moved tickCount below // Paper - Perf: Only tick item frames if players can see it
@@ -211,14 +211,16 @@ index 48eaad3bf8093d921812a126a9414b23d1fd5bf8..68f085c3c6ee49e541b7f33ac85355ef
 +            }
 +            // Cartridge end - Async entity tracker
              ItemStack itemStack = frame.getItem();
-             if (this.level.paperConfig().maps.itemFrameCursorUpdateInterval > 0 && this.tickCount % this.level.paperConfig().maps.itemFrameCursorUpdateInterval == 0 && itemStack.getItem() instanceof MapItem) { // CraftBukkit - Moved this.tickCounter % 10 logic here so item frames do not enter the other blocks // Paper - Make item frame map cursor update interval configurable
+             final io.papermc.paper.configuration.type.number.IntOr.Disabled mapUpdateInterval = this.level.paperConfig().maps.itemFrameMapUpdateInterval; // Paper - Rework map holder tracking
+             if (mapUpdateInterval.enabled() && this.tickCount % mapUpdateInterval.intValue() == 0 && itemStack.getItem() instanceof MapItem) { // CraftBukkit - Moved this.tickCounter % 10 logic here so item frames do not enter the other blocks // Paper - Rework map holder tracking
 -                MapId id = frame.cachedMapId; // Paper - Perf: Cache map ids on item frames
 -                MapItemSavedData data = MapItem.getSavedData(id, this.level);
 -                if (data != null) {
--                    // Paper start - Rework map holder tracking - tick the frame once, then update its viewers
+-                    // Paper start - Rework map holder tracking - tick the frame once, viewers are sent the map's updates from their own tick
 -                    data.tickFrame(frame, itemStack);
 -                    for (final ServerPlayer player : this.mapFrameViewers) {
--                        this.addFrameMapViewer(player, id, data);
+-                        // re-adding existing viewers is a no-op, this subscribes viewers to map data that did not exist when they started tracking the frame
+-                        data.addFrameViewer(player, this.entity.getId());
 -                    }
 -                    // Paper end - Rework map holder tracking
 +                // Cartridge start - Async entity tracker
@@ -231,7 +233,7 @@ index 48eaad3bf8093d921812a126a9414b23d1fd5bf8..68f085c3c6ee49e541b7f33ac85355ef
              }
  
              this.sendDirtyEntityData();
-@@ -243,7 +256,42 @@ public class ServerEntity {
+@@ -245,7 +257,42 @@ public class ServerEntity {
          }
  
          this.tickCount++;
@@ -263,7 +265,7 @@ index 48eaad3bf8093d921812a126a9414b23d1fd5bf8..68f085c3c6ee49e541b7f33ac85355ef
 +        if (data != null) {
 +            data.tickFrame(frame, itemStack);
 +            for (final ServerPlayer player : this.mapFrameViewers) {
-+                this.addFrameMapViewer(player, id, data);
++                data.addFrameViewer(player, this.entity.getId());
 +            }
 +        }
 +    }
@@ -274,7 +276,7 @@ index 48eaad3bf8093d921812a126a9414b23d1fd5bf8..68f085c3c6ee49e541b7f33ac85355ef
              // CraftBukkit start - Create PlayerVelocity event
              boolean cancelled = false;
  
-@@ -370,7 +418,7 @@ public class ServerEntity {
+@@ -372,7 +419,7 @@ public class ServerEntity {
  
      // Paper start - Rework map holder tracking
      // Players tracking a framed map are holders of that map until they stop tracking the frame or the frame's map changes
@@ -283,7 +285,7 @@ index 48eaad3bf8093d921812a126a9414b23d1fd5bf8..68f085c3c6ee49e541b7f33ac85355ef
          final ItemFrame frame = (ItemFrame) this.entity;
          // only maps are ticked by the frame, so only subscribe viewers to those
          final MapId mapId = frame.getItem().getItem() instanceof MapItem ? frame.cachedMapId : null;
-@@ -494,6 +542,20 @@ public class ServerEntity {
+@@ -491,6 +538,20 @@ public class ServerEntity {
              this.synchronizer.sendToTrackingPlayersAndSelf(new ClientboundSetEntityDataPacket(this.entity.getId(), packedValues));
          }
  
