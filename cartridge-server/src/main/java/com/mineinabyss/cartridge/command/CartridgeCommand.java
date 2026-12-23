@@ -77,6 +77,7 @@ public final class CartridgeCommand {
 
     private static int reloadConfig(final CommandContext<CommandSourceStack> context) {
         final CommandSender sender = context.getSource().getSender();
+        final List<String> disabledRecipes = CartridgeGlobalConfig.get().gameplay.disabledRecipes;
         try {
             CartridgeGlobalConfig.reload();
         } catch (final Exception e) {
@@ -85,6 +86,9 @@ public final class CartridgeCommand {
         }
 
         sender.sendMessage(text("Reloaded cartridge-global.yml", GREEN));
+        if (!disabledRecipes.equals(CartridgeGlobalConfig.get().gameplay.disabledRecipes)) {
+            sender.sendMessage(text("The disabledRecipes change needs a restart or /minecraft:reload", YELLOW));
+        }
         return Command.SINGLE_SUCCESS;
     }
 

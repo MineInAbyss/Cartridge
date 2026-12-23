@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Tue, 22 Dec 2026 10:02:46 +0100
+Subject: [PATCH] Vanilla content changes
+
+
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index f313fcd002b6cc47a2397bf65a8ce1dfee2c41ec..640537e0845fcbd0f778b8ca92793d2d0449119e 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -2313,6 +2313,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+                 WorldDataConfiguration newConfig = new WorldDataConfiguration(getSelectedPacks(this.packRepository, true), this.worldData.enabledFeatures());
+                 this.worldData.setDataConfiguration(newConfig);
+                 this.resources.managers.updateComponentsAndStaticRegistryTags();
++                com.mineinabyss.cartridge.recipe.DisabledRecipes.removeFrom(this.resources.managers.getRecipeManager()); // Cartridge - Vanilla content toggles
+                 this.resources.managers.getRecipeManager().finalizeRecipeLoading(this.worldData.enabledFeatures());
+                 if (Thread.currentThread() != this.serverThread) return; // Paper
+                 // Paper start - we don't need to save everything, just advancements
+diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft/server/dedicated/DedicatedServer.java
+index b03b5beeb90dd0cbe9fd265a9cec1ecd25474f86..9d9dc42a91f12a926ef575ced8498a040f174f99 100644
+--- a/net/minecraft/server/dedicated/DedicatedServer.java
++++ b/net/minecraft/server/dedicated/DedicatedServer.java
+@@ -240,6 +240,11 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+         // Paper end - initialize global and world-defaults configuration
+         com.mineinabyss.cartridge.region.CartridgeRegions.init(((java.io.File) this.options.valueOf("paper-settings-directory")).toPath()); // Cartridge - Regions
+         com.mineinabyss.cartridge.config.CartridgeGlobalConfig.init(((java.io.File) this.options.valueOf("paper-settings-directory")).toPath()); // Cartridge - Door auto close
++        // Cartridge start - Vanilla content toggles
++        // The recipes were already loaded before the config
++        com.mineinabyss.cartridge.recipe.DisabledRecipes.removeFrom(this.getRecipeManager());
++        this.getRecipeManager().finalizeRecipeLoading(this.getWorldData().enabledFeatures());
++        // Cartridge end - Vanilla content toggles
+         this.server.spark.enableEarlyIfRequested(); // Paper - spark
+         // Paper start - fix converting txt to json file; convert old users earlier after PlayerList creation but before file load/save
+         if (this.convertOldUsers()) {
+diff --git a/net/minecraft/world/entity/projectile/FishingHook.java b/net/minecraft/world/entity/projectile/FishingHook.java
+index 5e979910d13fcb9d1dd456663c837b5fec979164..16d3348f8ac16251a7be62e4cf56156dffb5a197 100644
+--- a/net/minecraft/world/entity/projectile/FishingHook.java
++++ b/net/minecraft/world/entity/projectile/FishingHook.java
+@@ -531,7 +531,7 @@ public class FishingHook extends Projectile {
+                     ItemEntity entity = new ItemEntity(this.level(), this.getX(), this.getY(), this.getZ(), itemStack);
+                     // CraftBukkit start
+                     org.bukkit.event.player.PlayerFishEvent playerFishEvent = new org.bukkit.event.player.PlayerFishEvent((org.bukkit.entity.Player) owner.getBukkitEntity(), entity.getBukkitEntity(), (org.bukkit.entity.FishHook) this.getBukkitEntity(), org.bukkit.craftbukkit.CraftEquipmentSlot.getHand(hand), org.bukkit.event.player.PlayerFishEvent.State.CAUGHT_FISH); // Paper - itemEntity may be null // Paper - Add hand parameter to PlayerFishEvent
+-                    playerFishEvent.setExpToDrop(this.random.nextInt(6) + 1);
++                    playerFishEvent.setExpToDrop(0); // Cartridge - No fishing exp
+                     if (!playerFishEvent.callEvent()) {
+                         return 0;
+                     }
+diff --git a/net/minecraft/world/item/Items.java b/net/minecraft/world/item/Items.java
+index 0f605f72cebfc89e2ce47bd8179f0a286c5b41e5..0d752d9084f3b6642c556ba47ec31bae8b601542 100644
+--- a/net/minecraft/world/item/Items.java
++++ b/net/minecraft/world/item/Items.java
+@@ -2129,7 +2129,7 @@ public class Items {
+     public static final Item CHICKEN = registerItem(ItemIds.CHICKEN, new Item.Properties().food(Foods.CHICKEN, Consumables.CHICKEN));
+     public static final Item COOKED_CHICKEN = registerItem(ItemIds.COOKED_CHICKEN, new Item.Properties().food(Foods.COOKED_CHICKEN));
+     public static final Item ROTTEN_FLESH = registerItem(ItemIds.ROTTEN_FLESH, new Item.Properties().food(Foods.ROTTEN_FLESH, Consumables.ROTTEN_FLESH));
+-    public static final Item ENDER_PEARL = registerItem(ItemIds.ENDER_PEARL, EnderpearlItem::new, new Item.Properties().stacksTo(16).useCooldown(1.0F));
++    public static final Item ENDER_PEARL = registerItem(ItemIds.ENDER_PEARL, EnderpearlItem::new, new Item.Properties().stacksTo(16).useCooldown(5.0F)); // Cartridge - Longer ender pearl cooldown
+     public static final Item BLAZE_ROD = registerItem(ItemIds.BLAZE_ROD, new Item.Properties().cookingFuel(ContextIntProviders.COOKING_TIME_BLAZE_ROD));
+     public static final Item GHAST_TEAR = registerItem(ItemIds.GHAST_TEAR);
+     public static final Item GOLD_NUGGET = registerItem(ItemIds.GOLD_NUGGET);
+diff --git a/net/minecraft/world/item/crafting/RecipeManager.java b/net/minecraft/world/item/crafting/RecipeManager.java
+index 7ae69253e370a8cc45b353382f42a69d7fd1765e..7d663a9c1f64747a296ea45ad161a1ea5fd5272f 100644
+--- a/net/minecraft/world/item/crafting/RecipeManager.java
++++ b/net/minecraft/world/item/crafting/RecipeManager.java
+@@ -80,6 +80,7 @@ public class RecipeManager implements RecipeAccess {
+     public void finalizeRecipeLoading(final FeatureFlagSet enabledFlags) {
+         this.enabledFlags = enabledFlags;
+         // CraftBukkit end
++        this.learnableRecipes = this.recipes.values().stream().filter(r -> !r.value().isSpecial()).toList(); // Cartridge - Refresh after disabled recipes are removed
+         List<SelectableRecipe.SingleInputEntry<StonecutterRecipe>> stonecutterRecipes = new ArrayList<>();
+         List<RecipeManager.IngredientCollector> propertySetCollectors = RECIPE_PROPERTY_SETS.entrySet()
+             .stream()
+diff --git a/net/minecraft/world/level/block/EnchantingTableBlock.java b/net/minecraft/world/level/block/EnchantingTableBlock.java
+index 8cf4201833fea7140ed07fa9d0ccaf1b00127d0f..31700e69fcf087e0bc8ce57c8aa2221b18c15761 100644
+--- a/net/minecraft/world/level/block/EnchantingTableBlock.java
++++ b/net/minecraft/world/level/block/EnchantingTableBlock.java
+@@ -86,7 +86,7 @@ public class EnchantingTableBlock extends BaseEntityBlock {
+     protected InteractionResult useWithoutItem(
+         final BlockState state, final Level level, final BlockPos pos, final Player player, final BlockHitResult hitResult
+     ) {
+-        if (!level.isClientSide()) {
++        if (!level.isClientSide() && !com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().gameplay.disableEnchantingTable) { // Cartridge - Vanilla content toggles
+             player.openMenu(state.getMenuProvider(level, pos));
+         }
+ 
+diff --git a/net/minecraft/world/level/block/WitherSkullBlock.java b/net/minecraft/world/level/block/WitherSkullBlock.java
+index ad7303e83a3a33b263d182097c082887b3afce2f..3feb3dbcb6e84f23a303c187d233f3312d5bf37f 100644
+--- a/net/minecraft/world/level/block/WitherSkullBlock.java
++++ b/net/minecraft/world/level/block/WitherSkullBlock.java
+@@ -42,7 +42,7 @@ public class WitherSkullBlock extends SkullBlock {
+     }
+ 
+     public static void checkSpawn(final Level level, final BlockPos pos, final SkullBlockEntity placedSkull) {
+-        if (!level.isClientSide()) {
++        if (!level.isClientSide() && !com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().gameplay.disableWitherSummoning) { // Cartridge - Vanilla content toggles
+             BlockState blockState = placedSkull.getBlockState();
+             boolean correctBlock = blockState.is(Blocks.WITHER_SKELETON_SKULL) || blockState.is(Blocks.WITHER_SKELETON_WALL_SKULL);
+             if (correctBlock && pos.getY() >= level.getMinY() && level.getDifficulty() != Difficulty.PEACEFUL) {
+@@ -86,7 +86,7 @@ public class WitherSkullBlock extends SkullBlock {
+     }
+ 
+     public static boolean canSpawnMob(final Level level, final BlockPos pos, final ItemStack itemStack) {
+-        return itemStack.is(Items.WITHER_SKELETON_SKULL)
++        return !com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().gameplay.disableWitherSummoning && itemStack.is(Items.WITHER_SKELETON_SKULL) // Cartridge - Vanilla content toggles
+             && pos.getY() >= level.getMinY() + 2
+             && level.getDifficulty() != Difficulty.PEACEFUL
+             && !level.isClientSide()

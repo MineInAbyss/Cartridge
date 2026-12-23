@@ -2,6 +2,7 @@ package com.mineinabyss.cartridge.config;
 
 import com.mineinabyss.cartridge.perf.PushCandidates;
 import com.mineinabyss.cartridge.perf.RandomTickOverrides;
+import com.mineinabyss.cartridge.recipe.DisabledRecipes;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -29,12 +30,14 @@ public final class CartridgeGlobalConfig {
     public final DoorAutoClose doorAutoClose;
     public final DoubleDoors doubleDoors;
     public final Combat combat;
+    public final Gameplay gameplay;
     public final Performance performance;
 
     private CartridgeGlobalConfig(final ConfigurationSection config) {
         this.doorAutoClose = new DoorAutoClose(config.getConfigurationSection("doorAutoClose"));
         this.doubleDoors = new DoubleDoors(config.getConfigurationSection("doubleDoors"));
         this.combat = new Combat(config.getConfigurationSection("combat"));
+        this.gameplay = new Gameplay(config.getConfigurationSection("gameplay"));
         this.performance = new Performance(config.getConfigurationSection("performance"));
     }
 
@@ -102,6 +105,8 @@ public final class CartridgeGlobalConfig {
         ));
         this.doubleDoors.write(config.createSection("doubleDoors"));
         this.combat.write(config.createSection("combat"));
+        this.gameplay.write(config.createSection("gameplay"));
+        config.setComments("gameplay", List.of("Vanilla content that is turned off, a missing key counts as its default"));
         this.performance.write(config.createSection("performance"));
         config.setComments("performance", List.of("Changes to vanilla behaviour for performance, all off by default"));
         return config;
@@ -184,6 +189,38 @@ public final class CartridgeGlobalConfig {
             section.set("fromPlayers", TickDuration.format(this.fromPlayers));
             section.set("fromEntities", TickDuration.format(this.fromEntities));
             section.set("fromEnvironment", TickDuration.format(this.fromEnvironment));
+        }
+    }
+
+    public static final class Gameplay {
+        public final List<String> disabledRecipes;
+        public final boolean disableEnchantingTable;
+        public final boolean disableWitherSummoning;
+
+        private Gameplay(final @Nullable ConfigurationSection section) {
+            this.disabledRecipes = section == null || !section.isList("disabledRecipes") ? DisabledRecipes.DEFAULTS : List.copyOf(section.getStringList("disabledRecipes"));
+            this.disableEnchantingTable = section == null || section.getBoolean("disableEnchantingTable", true);
+            this.disableWitherSummoning = section == null || section.getBoolean("disableWitherSummoning", true);
+
+            if (section == null) return;
+            warnIfInvalid(section, "disabledRecipes", section.isList("disabledRecipes"), "a list");
+            warnIfInvalid(section, "disableEnchantingTable", section.isBoolean("disableEnchantingTable"), "true or false");
+            warnIfInvalid(section, "disableWitherSummoning", section.isBoolean("disableWitherSummoning"), "true or false");
+        }
+
+        private static void warnIfInvalid(final ConfigurationSection section, final String key, final boolean valid, final String expected) {
+            if (section.isSet(key) && !valid) {
+                LOGGER.warn("gameplay.{} is not {}, using the default", key, expected);
+            }
+        }
+
+        private void write(final ConfigurationSection section) {
+            section.set("disabledRecipes", this.disabledRecipes);
+            section.setComments("disabledRecipes", List.of("Datapack recipes removed by full id, * matches any text, an empty list keeps them all", "Recipes added by plugins are not affected", "A change needs a restart or a data reload with /minecraft:reload"));
+            section.set("disableEnchantingTable", this.disableEnchantingTable);
+            section.setComments("disableEnchantingTable", List.of("Using an enchanting table does nothing, plugins can still open its menu"));
+            section.set("disableWitherSummoning", this.disableWitherSummoning);
+            section.setComments("disableWitherSummoning", List.of("Building a wither does not spawn it, spawn eggs, commands and plugins still do"));
         }
     }
 
