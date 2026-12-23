@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.Set;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -27,11 +28,13 @@ public final class CartridgeGlobalConfig {
 
     public final DoorAutoClose doorAutoClose;
     public final DoubleDoors doubleDoors;
+    public final Combat combat;
     public final Performance performance;
 
     private CartridgeGlobalConfig(final ConfigurationSection config) {
         this.doorAutoClose = new DoorAutoClose(config.getConfigurationSection("doorAutoClose"));
         this.doubleDoors = new DoubleDoors(config.getConfigurationSection("doubleDoors"));
+        this.combat = new Combat(config.getConfigurationSection("combat"));
         this.performance = new Performance(config.getConfigurationSection("performance"));
     }
 
@@ -98,6 +101,7 @@ public final class CartridgeGlobalConfig {
             "The autoCloseDoors region flag overrides enabled, allow turns it on and deny turns it off inside a region"
         ));
         this.doubleDoors.write(config.createSection("doubleDoors"));
+        this.combat.write(config.createSection("combat"));
         this.performance.write(config.createSection("performance"));
         config.setComments("performance", List.of("Changes to vanilla behaviour for performance, all off by default"));
         return config;
@@ -121,6 +125,65 @@ public final class CartridgeGlobalConfig {
             section.set("closeAfterTicks", this.closeAfterTicks);
             section.set("ignoreCreative", this.ignoreCreative);
             section.set("ignoreSneaking", this.ignoreSneaking);
+        }
+    }
+
+    public static final class Combat {
+        private final float pvpCritBonus;
+        private final float pveCritMultiplier;
+        public final boolean applyArmorOnceDuringIFrames;
+        public final IFrames playerIFrames;
+
+        private Combat(final @Nullable ConfigurationSection section) {
+            this.pvpCritBonus = (float) Math.max(0.0, section == null ? 2.0 : section.getDouble("pvpCritBonus", 2.0));
+            this.pveCritMultiplier = (float) Math.max(0.0, section == null ? 1.5 : section.getDouble("pveCritMultiplier", 1.5));
+            this.applyArmorOnceDuringIFrames = section == null || section.getBoolean("applyArmorOnceDuringIFrames", true);
+            this.playerIFrames = new IFrames(section == null ? null : section.getConfigurationSection("playerIFrames"));
+        }
+
+        public float critDamage(final float damage, final boolean againstPlayer) {
+            return againstPlayer ? damage + this.pvpCritBonus : damage * this.pveCritMultiplier;
+        }
+
+        private void write(final ConfigurationSection section) {
+            section.set("pvpCritBonus", (double) this.pvpCritBonus);
+            section.setComments("pvpCritBonus", List.of("Flat damage a melee crit adds against another player, before armor"));
+            section.set("pveCritMultiplier", (double) this.pveCritMultiplier);
+            section.setComments("pveCritMultiplier", List.of("Damage multiplier of a melee crit against anything that is not a player, vanilla is 1.5"));
+            section.set("applyArmorOnceDuringIFrames", this.applyArmorOnceDuringIFrames);
+            section.setComments("applyArmorOnceDuringIFrames", List.of("When a stronger hit lands on a player during i-frames, true makes both hits together deal what the stronger hit would have dealt alone", "false takes the player's armor off both hits"));
+            this.playerIFrames.write(section.createSection("playerIFrames"));
+            section.setComments("playerIFrames", List.of("How long a player who was hit is immune to more damage from the same kind of source, vanilla is 500ms and 0s turns it off", "Takes ms, s, m or t for ticks, rounded to whole ticks of 50ms", "Each kind has its own timer, so a hit from a player does not block a hit from a mob", "As in vanilla a stronger hit still deals the difference"));
+        }
+    }
+
+    public static final class IFrames {
+        private static final int DEFAULT_TICKS = 10;
+
+        public final int fromPlayers;
+        public final int fromEntities;
+        public final int fromEnvironment;
+
+        private IFrames(final @Nullable ConfigurationSection section) {
+            this.fromPlayers = ticks(section, "fromPlayers");
+            this.fromEntities = ticks(section, "fromEntities");
+            this.fromEnvironment = ticks(section, "fromEnvironment");
+        }
+
+        private static int ticks(final @Nullable ConfigurationSection section, final String key) {
+            final String text = section == null ? null : section.getString(key);
+            if (text == null) return DEFAULT_TICKS;
+            final OptionalInt ticks = TickDuration.parse(text);
+            if (ticks.isEmpty()) {
+                LOGGER.warn("combat.playerIFrames.{} is not a duration like 500ms, 0.5s or 10t, using the default", key);
+            }
+            return ticks.orElse(DEFAULT_TICKS);
+        }
+
+        private void write(final ConfigurationSection section) {
+            section.set("fromPlayers", TickDuration.format(this.fromPlayers));
+            section.set("fromEntities", TickDuration.format(this.fromEntities));
+            section.set("fromEnvironment", TickDuration.format(this.fromEnvironment));
         }
     }
 

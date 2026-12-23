@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Tue, 22 Dec 2026 17:45:38 +0100
+Subject: [PATCH] Combat Tweaks
+
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
+index 5acf2cfcd939708bf7845dfbc9dc36ff80add8c1..fdba9c82ce04b84909e6aeff9a48948229ec110f 100644
+--- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
++++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
+@@ -3405,4 +3405,26 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+     public PlayerPostEffects postEffects() {
+         return new PaperPlayerPostEffects(this.getHandle());
+     }
++
++    // Cartridge start - Separate player damage cooldowns
++    @Override
++    public double getLastDamage() {
++        return this.getHandle().damageCooldowns.latestLastHurt();
++    }
++
++    @Override
++    public void setLastDamage(final double damage) {
++        this.getHandle().damageCooldowns.setAllLastHurt((float) damage);
++    }
++
++    @Override
++    public int getNoDamageTicks() {
++        return this.getHandle().damageCooldowns.longestTicks();
++    }
++
++    @Override
++    public void setNoDamageTicks(final int ticks) {
++        this.getHandle().damageCooldowns.setAllTicks(ticks);
++    }
++    // Cartridge end - Separate player damage cooldowns
+ }

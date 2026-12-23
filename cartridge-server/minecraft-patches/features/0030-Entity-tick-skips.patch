@@ -231,7 +231,7 @@ index 689094117da0f9560fc1a06e1f70fe2efc91d01f..db08e85947dee60a75abdc05d8b4fca5
          double minX = bb.minX,
                  minY = bb.minY,
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index f2abb1d84de1ee584b09c503d8323bb6f71c54db..d1495e05204d3dcac43481380f4ddcb5513db484 100644
+index 48ff3e1424c73a4977db4ec256df52094613fa92..6bc7135f547bff0c99bfe2a3da83bf0ec9b55af9 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
 @@ -350,7 +350,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
@@ -296,21 +296,22 @@ index f2abb1d84de1ee584b09c503d8323bb6f71c54db..d1495e05204d3dcac43481380f4ddcb5
          return this.entityData.get(DATA_HEALTH_ID);
      }
  
-@@ -1439,6 +1451,13 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1439,6 +1451,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return this.hurtTime > 0;
      }
  
 +    // Cartridge start - Reduce in wall checks, from Gale and Pufferfish
 +    // Mirrors the damage cooldown test in hurtServer, a hit it would reject cannot land anyway
 +    private boolean cartridge$couldBeHurt(final float amount) {
-+        return !((float) this.damageCooldownTime > (float) this.invulnerableDuration / 2.0F) || !(amount <= this.lastHurt);
++        final DamageSource source = this.damageSources().inWall();
++        return !((float) this.getDamageCooldown(source) > (float) this.invulnerableDuration / 2.0F) || !(amount <= this.getLastHurt(source));
 +    }
 +    // Cartridge end - Reduce in wall checks
 +
      @Override
      public boolean hurtServer(final ServerLevel level, final DamageSource source, float damage) {
          if (this.isInvulnerableTo(level, source)) {
-@@ -3078,7 +3097,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3104,7 +3124,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      }
  
      public void travel(final Vec3 input) {
@@ -319,7 +320,7 @@ index f2abb1d84de1ee584b09c503d8323bb6f71c54db..d1495e05204d3dcac43481380f4ddcb5
              this.travelInFluid(input);
          } else if (this.isFallFlying()) {
              this.travelFallFlying(input);
-@@ -3116,13 +3135,17 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3142,13 +3162,17 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      }
  
      private void travelInAir(final Vec3 input) {
@@ -340,7 +341,7 @@ index f2abb1d84de1ee584b09c503d8323bb6f71c54db..d1495e05204d3dcac43481380f4ddcb5
          double movementY = movement.y;
          MobEffectInstance levitationEffect = this.getEffect(MobEffects.LEVITATION);
          if (levitationEffect != null) {
-@@ -3146,6 +3169,32 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3172,6 +3196,32 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          }
      }
  
@@ -373,7 +374,7 @@ index f2abb1d84de1ee584b09c503d8323bb6f71c54db..d1495e05204d3dcac43481380f4ddcb5
      @Override
      public float getAirDrag() {
          return computeModifiedFriction(this.omnidirectionalAirMover() ? 0.91F : 0.98F, (float)this.getAttributeValue(Attributes.AIR_DRAG_MODIFIER));
-@@ -3913,6 +3962,33 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3939,6 +3989,33 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      protected void serverAiStep() {
      }
  
@@ -407,7 +408,7 @@ index f2abb1d84de1ee584b09c503d8323bb6f71c54db..d1495e05204d3dcac43481380f4ddcb5
      protected void pushEntities() {
          // Paper start - don't run getEntities if we're not going to use its result
          if (!this.isPushable()) {
-@@ -3929,7 +4005,15 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3955,7 +4032,15 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
              return;
          }
          // Paper end - don't run getEntities if we're not going to use its result

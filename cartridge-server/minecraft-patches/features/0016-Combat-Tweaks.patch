@@ -16,30 +16,166 @@ index 137aa98da2fb05f1a8b469ec4739c2feb056d116..3b7018c2c446c95b1a1939a11eaaecbc
 +        this.tag(DamageTypeTags.BYPASSES_COOLDOWN).add(DamageTypes.MAGIC, DamageTypes.INDIRECT_MAGIC, DamageTypes.WITHER); // Cartridge - effect damage ignores i-frames
      }
  }
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index fbe375082b45b4fcefcd9bd3176f2aed0cd14ed9..c3840a478bf19027f28a98c213bac6f8287514d8 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -739,9 +739,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         this.connection.tickClientLoadTimeout();
+         this.gameMode.tick();
+         this.wardenSpawnTracker.tick();
+-        if (this.damageCooldownTime > 0) {
+-            this.damageCooldownTime--;
+-        }
++        this.damageCooldowns.tick(); // Cartridge - separate player damage cooldowns
+ 
+         // Paper start - Configurable container update tick rate
+         if (--this.containerUpdateDelay <= 0) {
+@@ -1091,6 +1089,36 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         super.resetFallDistance();
+     }
+ 
++    // Cartridge start - separate player damage cooldowns
++    // Replaces damageCooldownTime and lastHurt, which stay unused on players
++    public final com.mineinabyss.cartridge.combat.PlayerDamageCooldowns damageCooldowns = new com.mineinabyss.cartridge.combat.PlayerDamageCooldowns(this);
++
++    @Override
++    protected int getDamageCooldown(final DamageSource source) {
++        return this.damageCooldowns.ticks(source);
++    }
++
++    @Override
++    protected void setDamageCooldown(final DamageSource source, final int ticks) {
++        this.damageCooldowns.setTicks(source, ticks);
++    }
++
++    @Override
++    protected int getDamageCooldownDuration(final DamageSource source) {
++        return this.damageCooldowns.duration(source, this.invulnerableDuration);
++    }
++
++    @Override
++    protected float getLastHurt(final DamageSource source) {
++        return this.damageCooldowns.lastHurt(source);
++    }
++
++    @Override
++    protected void setLastHurt(final DamageSource source, final float damage) {
++        this.damageCooldowns.setLastHurt(source, damage);
++    }
++    // Cartridge end - separate player damage cooldowns
++
+     // Cartridge start
+     @Override
+     public int calculateFallDamage(final double fallDistance, final float damageModifier) {
+@@ -1115,7 +1143,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     // After the first damaging hit the rest of the chain gets no safe fall distance
+     public void chargeChainedFall() {
+         if (this.calculateFallDamage(this.fallDistance, 1.0F) > 0) {
+-            this.damageCooldownTime = 0; // hits in quick succession would otherwise only deal the difference to the last one
++            this.setDamageCooldown(this.damageSources().fall(), 0); // hits in quick succession would otherwise only deal the difference to the last one
+             this.causeFallDamage(this.fallDistance, 1.0F, this.damageSources().fall());
+             this.resetFallDistance();
+             this.safeFallDistanceSpent = true;
+diff --git a/net/minecraft/world/damagesource/CombatRules.java b/net/minecraft/world/damagesource/CombatRules.java
+index 9cc810a308c9b9581ced90e31afc36f5f39bb950..d2df4baa4f729570e9cd2e700f8330182c851e59 100644
+--- a/net/minecraft/world/damagesource/CombatRules.java
++++ b/net/minecraft/world/damagesource/CombatRules.java
+@@ -17,7 +17,7 @@ public class CombatRules {
+         final LivingEntity victim, final float damage, final DamageSource source, final float totalArmor, final float armorToughness
+     ) {
+         float toughness = 2.0F + armorToughness / 4.0F;
+-        float realArmor = Mth.clamp(totalArmor - damage / toughness, totalArmor * 0.2F, 20.0F);
++        float realArmor = Mth.clamp(totalArmor - damage / toughness, Math.min(totalArmor * 0.2F, 20.0F), 20.0F); // Cartridge - uncapped armor
+         float armorFraction = realArmor / 25.0F;
+         ItemStack weaponItem = source.getWeaponItem();
+         float modifiedArmorFraction;
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index bc375d57d11da02472a1a0329654f19ce0c7286e..959c007930fcc511720b62997f0409f95f584588 100644
+index bc375d57d11da02472a1a0329654f19ce0c7286e..345c99dfa28ae296a5f947aa1c78764c2c324191 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -1484,14 +1484,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+ 
+         EntityDamageEvent event; // CraftBukkit // Paper - move this into the actual invuln check....
+         boolean tookFullDamage = true;
+-        if (this.damageCooldownTime > (float)this.invulnerableDuration / 2.0F && !source.is(DamageTypeTags.BYPASSES_COOLDOWN)) { // CraftBukkit - restore use of maxNoDamageTicks
+-            if (damage <= this.lastHurt) {
++        if (this.getDamageCooldown(source) > (float)this.invulnerableDuration / 2.0F && !source.is(DamageTypeTags.BYPASSES_COOLDOWN)) { // CraftBukkit - restore use of maxNoDamageTicks // Cartridge - separate player damage cooldowns
++            if (damage <= this.getLastHurt(source)) { // Cartridge - separate player damage cooldowns
+                 this.applyItemBlocking(level, source, damage); // Paper - fix shields not being disabled during damage cooldown
+                 return false;
+             }
+ 
+             // Paper start - only call damage event when actuallyHurt will be called - move call logic down
+-            event = this.handleEntityDamage(source, damage, this.lastHurt); // Paper - fix invulnerability reduction in EntityDamageEvent - pass lastDamage reduction
++            event = this.handleEntityDamage(source, damage, this.getLastHurt(source)); // Cartridge - separate player damage cooldowns // Paper - fix invulnerability reduction in EntityDamageEvent - pass lastDamage reduction
+             damage = this.computeAmountFromEntityDamageEvent(event);
+             // Paper end - only call damage event when actuallyHurt will be called - move call logic down
+ 
+@@ -1501,7 +1501,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+             }
+             if (this instanceof ServerPlayer && event.getDamage() == 0 && originalDamage == 0) return false; // Paper - revert to vanilla damage - players are not affected by damage that is 0 - skip damage if the vanilla damage is 0 and was not modified by plugins in the event.
+             // CraftBukkit end
+-            this.lastHurt = damage;
++            this.setLastHurt(source, damage); // Cartridge - separate player damage cooldowns
+             tookFullDamage = false;
+         } else {
+             // Paper start - only call damage event when actuallyHurt will be called - move call logic down
 @@ -1513,8 +1513,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
                  return false;
              }
              if (this instanceof ServerPlayer && event.getDamage() == 0 && originalDamage == 0) return false; // Paper - revert to vanilla damage - players are not affected by damage that is 0 - skip damage if the vanilla damage is 0 and was not modified by plugins in the event.
+-            this.lastHurt = damage;
+-            this.damageCooldownTime = this.invulnerableDuration; // CraftBukkit - restore use of maxNoDamageTicks
 +            // Cartridge start - damage cooldown bypasses
 +            if (this.clearsDamageCooldown(source, event)) {
-+                this.damageCooldownTime = 0;
++                this.setDamageCooldown(source, 0);
 +            } else if (!source.is(DamageTypeTags.BYPASSES_COOLDOWN)) {
-             this.lastHurt = damage;
-             this.damageCooldownTime = this.invulnerableDuration; // CraftBukkit - restore use of maxNoDamageTicks
++            this.setLastHurt(source, damage);
++            this.setDamageCooldown(source, this.getDamageCooldownDuration(source)); // CraftBukkit - restore use of maxNoDamageTicks
 +            }
 +            // Cartridge end - damage cooldown bypasses
              // this.actuallyHurt(level, source, damage);
              // CraftBukkit end
              this.hurtDuration = 10;
-@@ -2381,6 +2387,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -2370,6 +2376,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         }
+     }
+ 
++    // Cartridge start - flat armor reduction
++    protected float getDamageAfterArmorAbsorb(final DamageSource damageSource, final float damage, final float lastHurt) {
++        return this.getDamageAfterArmorAbsorb(damageSource, damage);
++    }
++    // Cartridge end - flat armor reduction
++
+     protected float getDamageAfterArmorAbsorb(final DamageSource damageSource, float damage) {
+         if (!damageSource.is(DamageTypeTags.BYPASSES_ARMOR)) {
+             // this.hurtArmor(damageSource, damage); // CraftBukkit - actuallyHurt(DamageSource, float, EntityDamageEvent) for damage handling
+@@ -2381,6 +2393,32 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return damage;
      }
  
 +    // Cartridge start - damage cooldown bypasses
++    protected int getDamageCooldown(final DamageSource source) {
++        return this.damageCooldownTime;
++    }
++
++    protected void setDamageCooldown(final DamageSource source, final int ticks) {
++        this.damageCooldownTime = ticks;
++    }
++
++    protected int getDamageCooldownDuration(final DamageSource source) {
++        return this.invulnerableDuration;
++    }
++
++    protected float getLastHurt(final DamageSource source) {
++        return this.lastHurt;
++    }
++
++    protected void setLastHurt(final DamageSource source, final float damage) {
++        this.lastHurt = damage;
++    }
++
 +    protected boolean clearsDamageCooldown(final DamageSource source, final EntityDamageEvent event) {
 +        return false;
 +    }
@@ -48,8 +184,30 @@ index bc375d57d11da02472a1a0329654f19ce0c7286e..959c007930fcc511720b62997f0409f9
      protected float getDamageAfterMagicAbsorb(final DamageSource damageSource, float damage) {
          if (damageSource.is(DamageTypeTags.BYPASSES_EFFECTS)) {
              return damage;
+@@ -2471,7 +2509,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         float blockingModifier = blocking.apply((double) damage).floatValue();
+         damage += blockingModifier;
+ 
+-        com.google.common.base.Function<Double, Double> armor = mod -> -(mod - LivingEntity.this.getDamageAfterArmorAbsorb(damagesource, mod.floatValue()));
++        com.google.common.base.Function<Double, Double> armor = mod -> -(mod - LivingEntity.this.getDamageAfterArmorAbsorb(damagesource, mod.floatValue(), invulnerabilityRelatedLastDamage)); // Cartridge - flat armor reduction
+         float armorModifier = armor.apply((double) damage).floatValue();
+         damage += armorModifier;
+ 
+diff --git a/net/minecraft/world/entity/ai/attributes/Attributes.java b/net/minecraft/world/entity/ai/attributes/Attributes.java
+index 54a8384f1bc805865e81aeebcf1eadc89d097c91..30455da44655b893faed4eac6a24a84e7a1f0336 100644
+--- a/net/minecraft/world/entity/ai/attributes/Attributes.java
++++ b/net/minecraft/world/entity/ai/attributes/Attributes.java
+@@ -10,7 +10,7 @@ public class Attributes {
+     public static final Holder<Attribute> AIR_DRAG_MODIFIER = register(
+         "air_drag_modifier", new RangedAttribute("attribute.name.air_drag_modifier", 1.0, 0.0, 2048.0).setSyncable(true)
+     );
+-    public static final Holder<Attribute> ARMOR = register("armor", new RangedAttribute("attribute.name.armor", 0.0, 0.0, 30.0).setSyncable(true));
++    public static final Holder<Attribute> ARMOR = register("armor", new RangedAttribute("attribute.name.armor", 0.0, 0.0, Double.MAX_VALUE).setSyncable(true)); // Cartridge - uncapped armor
+     public static final Holder<Attribute> ARMOR_TOUGHNESS = register(
+         "armor_toughness", new RangedAttribute("attribute.name.armor_toughness", 0.0, 0.0, 20.0).setSyncable(true)
+     );
 diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
-index 49c63e883dca648a4ad6329b37da02b1aeeb95ac..82153ec5c9d04962383ae86f3e74416401ebd07d 100644
+index 49c63e883dca648a4ad6329b37da02b1aeeb95ac..aad6bf5facc0d49b627a60416cd5af01002ee76b 100644
 --- a/net/minecraft/world/entity/player/Player.java
 +++ b/net/minecraft/world/entity/player/Player.java
 @@ -844,6 +844,7 @@ public abstract class Player extends Avatar implements ContainerUser {
@@ -60,19 +218,22 @@ index 49c63e883dca648a4ad6329b37da02b1aeeb95ac..82153ec5c9d04962383ae86f3e744164
          this.doHurtEquipment(damageSource, damage, EquipmentSlot.FEET, EquipmentSlot.LEGS, EquipmentSlot.CHEST, EquipmentSlot.HEAD);
      }
  
-@@ -852,6 +853,46 @@ public abstract class Player extends Avatar implements ContainerUser {
+@@ -852,6 +853,49 @@ public abstract class Player extends Avatar implements ContainerUser {
          this.doHurtEquipment(damageSource, damage, EquipmentSlot.HEAD);
      }
  
 +    // Cartridge start - flat armor reduction
-+    private static final float MIN_ARMORED_DAMAGE = 1.0F;
-+
 +    @Override
 +    protected float getDamageAfterArmorAbsorb(final DamageSource damageSource, final float damage) {
++        return this.getDamageAfterArmorAbsorb(damageSource, damage, 0.0F);
++    }
++
++    @Override
++    protected float getDamageAfterArmorAbsorb(final DamageSource damageSource, final float damage, final float lastHurt) {
 +        if (!this.isReducedByArmor(damageSource)) {
 +            return damage;
 +        }
-+        return Math.max(damage - this.getEffectiveArmor(damageSource), Math.min(damage, MIN_ARMORED_DAMAGE));
++        return com.mineinabyss.cartridge.combat.FlatArmor.reduce(damage, lastHurt, this.getEffectiveArmor(damageSource));
 +    }
 +
 +    private boolean isReducedByArmor(final DamageSource damageSource) {
@@ -89,10 +250,10 @@ index 49c63e883dca648a4ad6329b37da02b1aeeb95ac..82153ec5c9d04962383ae86f3e744164
 +        return armor;
 +    }
 +
-+    // An attacker landing only the minimum damage, such as a fist, must not grant i-frames against stronger attacks
++    // A mob landing only the minimum damage must not grant i-frames against stronger attacks
 +    @Override
 +    protected boolean clearsDamageCooldown(final DamageSource source, final org.bukkit.event.entity.EntityDamageEvent event) {
-+        if (!this.isReducedByArmor(source)) {
++        if (source.getEntity() instanceof Player || !this.isReducedByArmor(source)) {
 +            return false;
 +        }
 +        float armorInput = (float) (event.getDamage()
@@ -100,10 +261,19 @@ index 49c63e883dca648a4ad6329b37da02b1aeeb95ac..82153ec5c9d04962383ae86f3e744164
 +            + event.getDamage(org.bukkit.event.entity.EntityDamageEvent.DamageModifier.FREEZING)
 +            + event.getDamage(org.bukkit.event.entity.EntityDamageEvent.DamageModifier.HARD_HAT)
 +            + event.getDamage(org.bukkit.event.entity.EntityDamageEvent.DamageModifier.BLOCKING));
-+        return armorInput > 0.0F && armorInput - this.getEffectiveArmor(source) <= MIN_ARMORED_DAMAGE;
++        return armorInput > 0.0F && armorInput - this.getEffectiveArmor(source) <= com.mineinabyss.cartridge.combat.FlatArmor.MIN_DAMAGE;
 +    }
 +    // Cartridge end - flat armor reduction
 +
      @Override
      // CraftBukkit start
      protected boolean actuallyHurt(final ServerLevel level, final DamageSource source, float dmg, org.bukkit.event.entity.EntityDamageEvent event) { // void -> boolean
+@@ -1099,7 +1143,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+                     criticalAttack = criticalAttack && !this.level().paperConfig().entities.behavior.disablePlayerCrits; // Paper - Toggleable player crits
+                     if (criticalAttack) {
+                         damageSource = damageSource.critical(); // Paper - critical damage API
+-                        baseDamage *= 1.5F;
++                        baseDamage = com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().combat.critDamage(baseDamage, entity instanceof Player); // Cartridge - configurable crits
+                     }
+ 
+                     float totalDamage = baseDamage + magicBoost;

@@ -114,10 +114,10 @@ index 99b5026d8dfa9668caf15e9ae27619d9d433b441..76716b352a59d0b7f212ed77a54d790d
          final int minChunkX = (Mth.floor(box.minX) - 2) >> 4;
          final int minChunkZ = (Mth.floor(box.minZ) - 2) >> 4;
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index 959c007930fcc511720b62997f0409f95f584588..f2abb1d84de1ee584b09c503d8323bb6f71c54db 100644
+index 345c99dfa28ae296a5f947aa1c78764c2c324191..48ff3e1424c73a4977db4ec256df52094613fa92 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -4105,10 +4105,23 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -4131,10 +4131,23 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return this.isCollidable(this.level().paperConfig().collisions.fixClimbingBypassingCrammingRule);
      }
  
