@@ -106,7 +106,7 @@ index a6d9b95c42926754acd2e54e7af7ade3f7d2c322..3343de00c23f1e042b1bf5eadd98e3fa
              WorldStem worldStem;
              try {
 diff --git a/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java b/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
-index 6baa9d2a8af7901d47964e6d7ad53ea7963ceeef..5966c8b9fe5d4c9636cb314946d22ba0ee1b3fe4 100644
+index fbd786f2610f551e4a3dbeacaa2ab97865d0d280..d0474813162b973c9017c3f096d27e88d37c2771 100644
 --- a/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
 @@ -111,19 +111,30 @@ public class ServerConfigurationPacketListenerImpl extends ServerCommonPacketLis
@@ -144,10 +144,10 @@ index 6baa9d2a8af7901d47964e6d7ad53ea7963ceeef..5966c8b9fe5d4c9636cb314946d22ba0
      public void returnToWorld() {
          this.prepareSpawnTask = new PrepareSpawnTask(this.server, this.gameProfile, this); // Paper - pass full GameProfile & listener for events
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index 0542cce8ac6007fa8b3e3e8dbd1b0d6dc485aa4a..1275c093b5b26d663c42751af1ca85b4e8f04f49 100644
+index c44659003a9da3877676514c687d2ae549ded4e9..16f95bbfd082422e33f0485fb7e8f8aeee63fb50 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -3767,6 +3767,7 @@ public class ServerGamePacketListenerImpl
+@@ -3772,6 +3772,7 @@ public class ServerGamePacketListenerImpl
                  listener // Paper
              );
          new io.papermc.paper.event.connection.configuration.PlayerConnectionReconfigureEvent(listener.paperConnection).callEvent(); // Paper

@@ -143,10 +143,10 @@ index 345c99dfa28ae296a5f947aa1c78764c2c324191..48ff3e1424c73a4977db4ec256df5209
              && !this.isSpectator()
              && this.collides // Paper - setCollidable API
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index 0449faa10258ece1a16795ed4bae31d6e877bb35..931d601a1ad8182271897543724ddcae2dc1b5e4 100644
+index f4914cedcccd39352a256b8f6e343cb62c4cc01d..f35de51a8a8467b08a52a697ce21da4af4aa6fd4 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -1908,6 +1908,16 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1913,6 +1913,16 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
      }
  
      public List<Entity> getPushableEntities(final Entity pusher, final AABB boundingBox) {

@@ -5,10 +5,10 @@ Subject: [PATCH] Water Tweaks
 
 
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index a8750a1a80f49747240413fb972e14715af102ee..d93711f817678ba2bd3b906d2324b60afbc1874b 100644
+index a81921bc047f1fa3bd679cf0e6f5c2dbe6974fa6..e6ab19662cdfb08eb63f32a4108a2c0e185aacd1 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -479,6 +479,9 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -492,6 +492,9 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      // Cartridge start
      public volatile boolean hasClientSideClimbable = true; // volatile, written from the netty thread on tag sync
@@ -18,7 +18,7 @@ index a8750a1a80f49747240413fb972e14715af102ee..d93711f817678ba2bd3b906d2324b60a
      // Cartridge end
  
      public ServerPlayer(final MinecraftServer server, final ServerLevel level, final GameProfile gameProfile, final ClientInformation clientInformation) {
-@@ -774,6 +777,19 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -787,6 +790,19 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          }
  
          this.trackStartFallingPosition();
@@ -38,7 +38,7 @@ index a8750a1a80f49747240413fb972e14715af102ee..d93711f817678ba2bd3b906d2324b60a
          this.trackEnteredOrExitedLavaOnVehicle();
          this.updatePlayerAttributes();
          this.advancements.flushDirty(this, true);
-@@ -1068,9 +1084,61 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1081,9 +1097,61 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          }
  
          this.startingToFallPosition = null;

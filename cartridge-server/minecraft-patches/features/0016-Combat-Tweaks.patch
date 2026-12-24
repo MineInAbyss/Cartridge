@@ -17,10 +17,10 @@ index 137aa98da2fb05f1a8b469ec4739c2feb056d116..3b7018c2c446c95b1a1939a11eaaecbc
      }
  }
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index fbe375082b45b4fcefcd9bd3176f2aed0cd14ed9..c3840a478bf19027f28a98c213bac6f8287514d8 100644
+index 51eb90a46bd61d47ec1964d86385420bf49df38f..b1908691334f1ee2238e8be59a738f74a0cca1ef 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -739,9 +739,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -752,9 +752,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.connection.tickClientLoadTimeout();
          this.gameMode.tick();
          this.wardenSpawnTracker.tick();
@@ -31,7 +31,7 @@ index fbe375082b45b4fcefcd9bd3176f2aed0cd14ed9..c3840a478bf19027f28a98c213bac6f8
  
          // Paper start - Configurable container update tick rate
          if (--this.containerUpdateDelay <= 0) {
-@@ -1091,6 +1089,36 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1104,6 +1102,36 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          super.resetFallDistance();
      }
  
@@ -68,7 +68,7 @@ index fbe375082b45b4fcefcd9bd3176f2aed0cd14ed9..c3840a478bf19027f28a98c213bac6f8
      // Cartridge start
      @Override
      public int calculateFallDamage(final double fallDistance, final float damageModifier) {
-@@ -1115,7 +1143,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1128,7 +1156,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      // After the first damaging hit the rest of the chain gets no safe fall distance
      public void chargeChainedFall() {
          if (this.calculateFallDamage(this.fallDistance, 1.0F) > 0) {

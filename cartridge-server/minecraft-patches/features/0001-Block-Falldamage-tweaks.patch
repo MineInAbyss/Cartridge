@@ -69,10 +69,10 @@ index 6da0352bff6d76779aa01655fac98b6b9b319a66..10f1782f9f88a82b98cd87c187fcef9d
 +    // Cartridge end
  }
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index 3858cc2c5a6af580696525b0d4d57afbd7c31daf..02a54ea9f731e5297f6b97f42d654f5a332fd4cf 100644
+index ac106dd1c88ee701a4486717ea7a65afaab2e1c7..a81921bc047f1fa3bd679cf0e6f5c2dbe6974fa6 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -477,6 +477,10 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -490,6 +490,10 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
      // Paper end - rewrite chunk system
  
@@ -84,7 +84,7 @@ index 3858cc2c5a6af580696525b0d4d57afbd7c31daf..02a54ea9f731e5297f6b97f42d654f5a
          super(level, gameProfile);
          this.server = server;
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index e3285c9b0f62f7b7783ac514e3817b7de76d2e20..a87c51329a8e7ac9c6694aa4bd19f13cce1ffa70 100644
+index 96762514903a3266675ec75e455dd7d34b67a650..77316371288b0aefc569e0d9d3c2535639e21030 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 @@ -149,6 +149,7 @@ import net.minecraft.server.level.ServerLevel;
@@ -95,7 +95,7 @@ index e3285c9b0f62f7b7783ac514e3817b7de76d2e20..a87c51329a8e7ac9c6694aa4bd19f13c
  import net.minecraft.util.FutureChain;
  import net.minecraft.util.Mth;
  import net.minecraft.util.Prediction;
-@@ -642,9 +643,17 @@ public class ServerGamePacketListenerImpl
+@@ -645,9 +646,17 @@ public class ServerGamePacketListenerImpl
                  yDist = targetY - this.vehicleLastGoodY; // Paper - diff on change, used for checking large move vectors above
                  zDist = targetZ - this.vehicleLastGoodZ; // Paper - diff on change, used for checking large move vectors above
                  boolean vehicleRestsOnSomething = vehicle.verticalCollisionBelow;

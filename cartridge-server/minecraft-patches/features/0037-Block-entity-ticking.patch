@@ -31,10 +31,10 @@ index 5f89c41d638e8881760865fa917fc27ff2baeaab..28d813aba260efa520db6882bed6e436
      @Override
      public RecipeManager recipeAccess() {
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index 931d601a1ad8182271897543724ddcae2dc1b5e4..d3cf7328d0427a0979207b18a6801d42b81052e4 100644
+index f35de51a8a8467b08a52a697ce21da4af4aa6fd4..62eb11d382bc649caf54cb6257d4ffa7859cf301 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -1495,6 +1495,12 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1500,6 +1500,12 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
  
          // Paper - Fix MC-117075 use removeAll - remove iterator in favour of indexed for loop, ensuring compile error if something uses iter incorrectly
          boolean tickBlockEntities = this.tickRateManager().runsNormally();
@@ -47,7 +47,7 @@ index 931d601a1ad8182271897543724ddcae2dc1b5e4..d3cf7328d0427a0979207b18a6801d42
  
          int tickedEntities = 0; // Paper - rewrite chunk system
          // Paper start - Fix MC-117075 use removeAll
-@@ -1503,9 +1509,15 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1508,9 +1514,15 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
          for (int tickerIndex = 0; tickerIndex < this.blockEntityTickers.size(); tickerIndex++) {
              final TickingBlockEntity ticker = this.blockEntityTickers.get(tickerIndex);
          // Paper end - Fix MC-117075 use removeAll
@@ -64,7 +64,7 @@ index 931d601a1ad8182271897543724ddcae2dc1b5e4..d3cf7328d0427a0979207b18a6801d42
                  ticker.tick();
                  // Paper start - rewrite chunk system
                  if ((++tickedEntities & 7) == 0) {
-@@ -1515,7 +1527,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1520,7 +1532,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
              }
          }
  

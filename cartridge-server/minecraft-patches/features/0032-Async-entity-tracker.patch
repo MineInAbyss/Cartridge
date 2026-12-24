@@ -5,7 +5,7 @@ Subject: [PATCH] Async entity tracker
 
 
 diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
-index 76596e87945f0b95af8032338a64817a8faed4d0..20a479a61ff6ad3e677a75daca682ddbd0c915dd 100644
+index e35c4e25a5fc65750a7f8115c8fb5e9083700c95..3132283e779ebef753319efe4891cfd1b7361859 100644
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
 @@ -416,7 +416,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
@@ -307,10 +307,10 @@ index a2317244b127d3f450cb7fd70c0f1ac9029c4e8e..e0b5270f8eb42f23df8873703aaa27c0
              Set<AttributeInstance> attributes = livingEntity.getAttributes().getAttributesToSync();
              if (!attributes.isEmpty()) {
 diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-index 5dbb2849f32ac3418f8fdf76c04022d7e9dc165b..b38e84460a5ddb9a6b98872242527e4200dd3481 100644
+index 7647a7206d67ac5828feede4e18486598ebe35c0..098301b1ae8ac63281405890bf0dec4ee3f0c4b9 100644
 --- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-@@ -316,7 +316,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -323,7 +323,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
              this.close();
          }
  

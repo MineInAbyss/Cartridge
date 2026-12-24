@@ -5,10 +5,10 @@ Subject: [PATCH] Entity Falldamage tweaks
 
 
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index d93711f817678ba2bd3b906d2324b60afbc1874b..fbe375082b45b4fcefcd9bd3176f2aed0cd14ed9 100644
+index e6ab19662cdfb08eb63f32a4108a2c0e185aacd1..51eb90a46bd61d47ec1964d86385420bf49df38f 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -1916,7 +1916,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1929,7 +1929,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          super.onExplosionHit(explosionCausedBy);
          this.currentExplosionImpactPos = this.position();
          this.currentExplosionCause = explosionCausedBy;
@@ -18,10 +18,10 @@ index d93711f817678ba2bd3b906d2324b60afbc1874b..fbe375082b45b4fcefcd9bd3176f2aed
  
      @Override
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index 8defa5235d21c1c425314dfeb3f4812d92f6db37..0542cce8ac6007fa8b3e3e8dbd1b0d6dc485aa4a 100644
+index 77316371288b0aefc569e0d9d3c2535639e21030..c44659003a9da3877676514c687d2ae549ded4e9 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -1775,7 +1775,7 @@ public class ServerGamePacketListenerImpl
+@@ -1780,7 +1780,7 @@ public class ServerGamePacketListenerImpl
                      this.player.doCheckFallDamage(clientDeltaMovement.x, clientDeltaMovement.y, clientDeltaMovement.z, isOnGround);
                      this.handlePlayerKnownMovement(clientDeltaMovement);
                      if (movedUpwards) {
