@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.NullMarked;
 
 @NullMarked
-final class TickDuration {
+public final class TickDuration {
 
     private static final Pattern FORMAT = Pattern.compile("(\\d+(?:\\.\\d+)?)(ms|t|s|m)?");
 
@@ -16,7 +16,7 @@ final class TickDuration {
      * Uses the suffixes of Idofront's DurationSerializer, a plain number counts as ticks.
      * Rounds to the nearest tick, empty when the text is not a duration
      */
-    static OptionalInt parse(final String text) {
+    public static OptionalInt parse(final String text) {
         final Matcher matcher = FORMAT.matcher(text.trim());
         if (!matcher.matches()) return OptionalInt.empty();
         final double value = Double.parseDouble(matcher.group(1));
@@ -30,7 +30,7 @@ final class TickDuration {
         return OptionalInt.of((int) Math.min(Math.round(ticks), Integer.MAX_VALUE / 2));
     }
 
-    static String format(final int ticks) {
+    public static String format(final int ticks) {
         return ticks * 50L + "ms";
     }
 }

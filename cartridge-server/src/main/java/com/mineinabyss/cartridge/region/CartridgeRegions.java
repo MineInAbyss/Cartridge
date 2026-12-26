@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.function.LongConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import net.minecraft.world.entity.Entity;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -54,7 +55,7 @@ public final class CartridgeRegions implements Regions {
     public static final String INHERIT = "inherit";
     private static final List<RegionSetting<?>> BUILT_IN_SETTINGS = List.of(
         RegionSetting.TIME_LOCK, RegionSetting.WEATHER_LOCK, RegionSetting.GREETING, RegionSetting.FAREWELL,
-        RegionSetting.GREETING_TITLE, RegionSetting.FAREWELL_TITLE, RegionSetting.SPAWN_OVERRIDE
+        RegionSetting.GREETING_TITLE, RegionSetting.FAREWELL_TITLE, RegionSetting.SPAWN_OVERRIDE, RegionSetting.WATER_FREEZE_TIME
     );
 
     private volatile Map<String, WorldRegions> worlds = Map.of();
@@ -112,6 +113,7 @@ public final class CartridgeRegions implements Regions {
             denySpawn takes a list of entity types and blocks them from spawning, like mobSpawning it ignores plugin and command spawns.
             A settings section next to flags holds values read by Cartridge or plugins, inherited by children like flags. On global it goes inside the global section.
             Cartridge reads timeLock (player time in ticks while inside), weatherLock (clear or rain while inside), greeting and farewell (chat on entry and exit), greetingTitle and farewellTitle (title on entry and exit, \\n starts the subtitle).
+            waterFreezeTime: 7s makes water freeze players like powder snow, the duration is how long it takes to freeze completely and start taking damage. Out of the water a completely frozen player stays frozen without damage for the same duration. Water is normal when it is unset, and 0 turns off an inherited value.
             playerCollision: deny stops players inside from pushing or being pushed, for clients too, by putting them in the cartridge_nocollide team. A player already on another team keeps it and keeps colliding.
             Texts use & or section sign colour codes. spawnOverride: true is read by Geary spawning and drops spawns of lower priority regions.
             Players with cartridge.region.bypass.<flag> ignore a denied flag, ops have every bypass permission by default.
@@ -504,12 +506,16 @@ public final class CartridgeRegions implements Regions {
 
     @Override
     public <T> @Nullable T setting(final Location location, final RegionSetting<T> setting) {
-        final WorldRegions world = this.world(location.getWorld());
+        return setting(this.world(location.getWorld()), location.getBlockX(), location.getBlockY(), location.getBlockZ(), setting);
+    }
+
+    public <T> @Nullable T setting(final Entity entity, final RegionSetting<T> setting) {
+        return setting(this.world(entity.level().getWorld()), entity.getBlockX(), entity.getBlockY(), entity.getBlockZ(), setting);
+    }
+
+    private static <T> @Nullable T setting(final @Nullable WorldRegions world, final int x, final int y, final int z, final RegionSetting<T> setting) {
         if (world == null || !world.usesSetting(setting.key())) return null;
 
-        final int x = location.getBlockX();
-        final int y = location.getBlockY();
-        final int z = location.getBlockZ();
         for (final RegionImpl region : world.candidates(x, z)) {
             if (!region.contains(x, y, z)) continue;
             final T value = region.setting(setting);

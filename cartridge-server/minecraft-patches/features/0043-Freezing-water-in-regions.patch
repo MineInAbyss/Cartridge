@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Fri, 25 Dec 2026 23:56:02 +0100
+Subject: [PATCH] Freezing water in regions
+
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 9c99d5688384a2ff5410646a080f253fce2cfe60..e0f583065f86b9a736ab632a6afb7ae5f997fa21 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -497,6 +497,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     public double waterFallChainY = Double.NaN; // feet Y at the last water entry of the current fall chain, NaN outside a chain
+     public boolean safeFallDistanceSpent = false;
+     // Cartridge end
++    public final com.mineinabyss.cartridge.region.WaterFreeze waterFreeze = new com.mineinabyss.cartridge.region.WaterFreeze(); // Cartridge - Freezing water in regions
+ 
+     public ServerPlayer(final MinecraftServer server, final ServerLevel level, final GameProfile gameProfile, final ClientInformation clientInformation) {
+         super(level, gameProfile);
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 6bc7135f547bff0c99bfe2a3da83bf0ec9b55af9..72528a7ab32f1f018142bd687c4c0403ca927f5c 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -3896,13 +3896,13 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         profiler.pop();
+         if (this.level() instanceof ServerLevel serverLevel) {
+             profiler.push("freezing");
+-            if ((!this.isInPowderSnow || !this.canFreeze()) && !this.freezeLocked) { // Paper - Freeze Tick Lock API
++            if (!com.mineinabyss.cartridge.region.WaterFreeze.tick(this) && (!this.isInPowderSnow || !this.canFreeze()) && !this.freezeLocked) { // Paper - Freeze Tick Lock API // Cartridge - Freezing water in regions
+                 this.setTicksFrozen(Math.max(0, this.getTicksFrozen() - 2));
+             }
+ 
+             this.removeFrost();
+             this.tryAddFrost();
+-            if (this.tickCount % 40 == 0 && this.isFullyFrozen() && this.canFreeze()) {
++            if (this.tickCount % 40 == 0 && this.isFullyFrozen() && this.canFreeze() && !com.mineinabyss.cartridge.region.WaterFreeze.isDefrosting(this)) { // Cartridge - Freezing water in regions
+                 this.hurtServer(serverLevel, this.damageSources().freeze(), 1.0F);
+             }
+ 

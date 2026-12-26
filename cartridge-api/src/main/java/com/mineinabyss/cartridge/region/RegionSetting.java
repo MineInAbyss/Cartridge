@@ -1,7 +1,9 @@
 package com.mineinabyss.cartridge.region;
 
+import com.mineinabyss.cartridge.config.TickDuration;
 import java.util.List;
 import java.util.Locale;
+import java.util.OptionalInt;
 import java.util.function.Function;
 import org.bukkit.WeatherType;
 import org.jspecify.annotations.NullMarked;
@@ -42,6 +44,12 @@ public final class RegionSetting<T> {
      * When true, spawn entries of lower priority regions at the same location are ignored
      */
     public static final RegionSetting<Boolean> SPAWN_OVERRIDE = bool("spawnOverride");
+
+    /**
+     * Ticks a player has to be in water to freeze completely, as they would in powder snow, and out of it to defrost again.
+     * Zero turns off a value inherited from another region
+     */
+    public static final RegionSetting<Integer> WATER_FREEZE_TIME = duration("waterFreezeTime");
 
     private final String key;
     private final Function<Object, @Nullable T> converter;
@@ -85,6 +93,16 @@ public final class RegionSetting<T> {
             } catch (final NumberFormatException e) {
                 return null;
             }
+        });
+    }
+
+    /**
+     * In ticks, accepts the suffixes ms, t, s and m, a plain number counts as ticks
+     */
+    public static RegionSetting<Integer> duration(final String key) {
+        return new RegionSetting<>(key, value -> {
+            final OptionalInt ticks = TickDuration.parse(String.valueOf(value));
+            return ticks.isPresent() ? ticks.getAsInt() : null;
         });
     }
 
