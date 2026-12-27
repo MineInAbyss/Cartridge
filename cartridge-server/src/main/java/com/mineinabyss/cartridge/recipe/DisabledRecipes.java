@@ -60,6 +60,21 @@ public final class DisabledRecipes {
         "minecraft:end_crystal",
         "minecraft:beacon",
         "minecraft:ender_eye",
+        "minecraft:fermented_spider_eye",
+        "minecraft:item_frame",
+        "minecraft:leather",
+        "minecraft:saddle",
+        "minecraft:name_tag",
+        "minecraft:bundle",
+        "minecraft:turtle_helmet",
+        "minecraft:bow",
+        "minecraft:crossbow",
+        "minecraft:fishing_rod",
+        "minecraft:book",
+        "minecraft:conduit",
+        "minecraft:wind_charge",
+        "minecraft:carrot_on_a_stick",
+        "minecraft:warped_fungus_on_a_stick",
         "minecraft:brewing/*"
     );
 

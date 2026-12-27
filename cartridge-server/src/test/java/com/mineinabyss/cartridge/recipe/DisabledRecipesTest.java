@@ -31,10 +31,10 @@ class DisabledRecipesTest {
         DisabledRecipes.removeFrom(this.manager);
 
         final Set<String> left = this.manager.getRecipes().stream().map(recipe -> recipe.id().identifier().getPath()).collect(Collectors.toSet());
-        for (final String removed : Set.of("wooden_sword", "copper_spear", "leather_boots", "netherite_axe_smithing", "bolt_armor_trim_smithing_template", "rabbit_stew_from_red_mushroom", "dye_red_harness", "tnt_minecart", "ender_eye")) {
+        for (final String removed : Set.of("wooden_sword", "copper_spear", "leather_boots", "netherite_axe_smithing", "bolt_armor_trim_smithing_template", "rabbit_stew_from_red_mushroom", "dye_red_harness", "tnt_minecart", "ender_eye", "turtle_helmet", "bow", "bundle", "leather", "book")) {
             assertFalse(left.contains(removed), removed);
         }
-        for (final String kept : Set.of("turtle_helmet", "bow", "shield", "stick", "bolt_armor_trim_smithing_template_smithing_trim", "leather_boots_dyed", "netherite_horse_armor_smithing", "brewing_stand")) {
+        for (final String kept : Set.of("red_bundle", "glow_item_frame", "bookshelf", "bowl", "shield", "stick", "bolt_armor_trim_smithing_template_smithing_trim", "leather_boots_dyed", "netherite_horse_armor_smithing", "brewing_stand")) {
             assertTrue(left.contains(kept), kept);
         }
         assertTrue(this.manager.recipes.byType(RecipeType.BREWING).isEmpty());
