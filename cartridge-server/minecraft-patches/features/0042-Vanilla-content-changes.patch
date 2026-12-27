@@ -5,27 +5,29 @@ Subject: [PATCH] Vanilla content changes
 
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index f313fcd002b6cc47a2397bf65a8ce1dfee2c41ec..640537e0845fcbd0f778b8ca92793d2d0449119e 100644
+index f313fcd002b6cc47a2397bf65a8ce1dfee2c41ec..5e6f1d59e5011ef2eaa4c66176e4ae95a486b9b8 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -2313,6 +2313,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2313,6 +2313,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
                  WorldDataConfiguration newConfig = new WorldDataConfiguration(getSelectedPacks(this.packRepository, true), this.worldData.enabledFeatures());
                  this.worldData.setDataConfiguration(newConfig);
                  this.resources.managers.updateComponentsAndStaticRegistryTags();
 +                com.mineinabyss.cartridge.recipe.DisabledRecipes.removeFrom(this.resources.managers.getRecipeManager()); // Cartridge - Vanilla content toggles
++                com.mineinabyss.cartridge.advancement.VanillaAdvancements.removeFrom(this.resources.managers.getAdvancements()); // Cartridge - Vanilla content toggles
                  this.resources.managers.getRecipeManager().finalizeRecipeLoading(this.worldData.enabledFeatures());
                  if (Thread.currentThread() != this.serverThread) return; // Paper
                  // Paper start - we don't need to save everything, just advancements
 diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft/server/dedicated/DedicatedServer.java
-index b03b5beeb90dd0cbe9fd265a9cec1ecd25474f86..9d9dc42a91f12a926ef575ced8498a040f174f99 100644
+index b03b5beeb90dd0cbe9fd265a9cec1ecd25474f86..0e9e187f01e3d9eab040d9f8a374aad9ca5d79ca 100644
 --- a/net/minecraft/server/dedicated/DedicatedServer.java
 +++ b/net/minecraft/server/dedicated/DedicatedServer.java
-@@ -240,6 +240,11 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+@@ -240,6 +240,12 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
          // Paper end - initialize global and world-defaults configuration
          com.mineinabyss.cartridge.region.CartridgeRegions.init(((java.io.File) this.options.valueOf("paper-settings-directory")).toPath()); // Cartridge - Regions
          com.mineinabyss.cartridge.config.CartridgeGlobalConfig.init(((java.io.File) this.options.valueOf("paper-settings-directory")).toPath()); // Cartridge - Door auto close
 +        // Cartridge start - Vanilla content toggles
-+        // The recipes were already loaded before the config
++        // The recipes and advancements were already loaded before the config
++        com.mineinabyss.cartridge.advancement.VanillaAdvancements.removeFrom(this.getAdvancements());
 +        com.mineinabyss.cartridge.recipe.DisabledRecipes.removeFrom(this.getRecipeManager());
 +        this.getRecipeManager().finalizeRecipeLoading(this.getWorldData().enabledFeatures());
 +        // Cartridge end - Vanilla content toggles

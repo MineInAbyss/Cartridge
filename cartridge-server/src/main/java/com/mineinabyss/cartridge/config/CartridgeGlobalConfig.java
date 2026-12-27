@@ -210,16 +210,19 @@ public final class CartridgeGlobalConfig {
 
     public static final class Gameplay {
         public final List<String> disabledRecipes;
+        public final boolean disableVanillaAdvancements;
         public final boolean disableEnchantingTable;
         public final boolean disableWitherSummoning;
 
         private Gameplay(final @Nullable ConfigurationSection section) {
             this.disabledRecipes = section == null || !section.isList("disabledRecipes") ? DisabledRecipes.DEFAULTS : List.copyOf(section.getStringList("disabledRecipes"));
+            this.disableVanillaAdvancements = section == null || section.getBoolean("disableVanillaAdvancements", true);
             this.disableEnchantingTable = section == null || section.getBoolean("disableEnchantingTable", true);
             this.disableWitherSummoning = section == null || section.getBoolean("disableWitherSummoning", true);
 
             if (section == null) return;
             warnIfInvalid(section, "disabledRecipes", section.isList("disabledRecipes"), "a list");
+            warnIfInvalid(section, "disableVanillaAdvancements", section.isBoolean("disableVanillaAdvancements"), "true or false");
             warnIfInvalid(section, "disableEnchantingTable", section.isBoolean("disableEnchantingTable"), "true or false");
             warnIfInvalid(section, "disableWitherSummoning", section.isBoolean("disableWitherSummoning"), "true or false");
         }
@@ -233,6 +236,8 @@ public final class CartridgeGlobalConfig {
         private void write(final ConfigurationSection section) {
             section.set("disabledRecipes", this.disabledRecipes);
             section.setComments("disabledRecipes", List.of("Datapack recipes removed by full id, * matches any text, an empty list keeps them all", "Recipes added by plugins are not affected", "A change needs a restart or a data reload with /minecraft:reload"));
+            section.set("disableVanillaAdvancements", this.disableVanillaAdvancements);
+            section.setComments("disableVanillaAdvancements", List.of("Removes the vanilla advancement tabs, advancements that unlock recipes stay", "A change needs a restart or a data reload with /minecraft:reload"));
             section.set("disableEnchantingTable", this.disableEnchantingTable);
             section.setComments("disableEnchantingTable", List.of("Using an enchanting table does nothing, plugins can still open its menu"));
             section.set("disableWitherSummoning", this.disableWitherSummoning);
