@@ -17,7 +17,10 @@ class TickDurationTest {
         }
         assertEquals(1200, TickDuration.parse("1m").orElseThrow());
         assertEquals(0, TickDuration.parse("0s").orElseThrow());
-        assertEquals("500ms", TickDuration.format(10));
+        assertEquals("0.5s", TickDuration.format(10));
+        assertEquals("0.05s", TickDuration.format(1));
+        assertEquals("0s", TickDuration.format(0));
+        assertEquals("100s", TickDuration.format(2000));
     }
 
     @Test

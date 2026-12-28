@@ -4,18 +4,6 @@ Date: Sat, 14 Nov 2026 16:46:28 +0100
 Subject: [PATCH] Combat Tweaks
 
 
-diff --git a/net/minecraft/data/tags/DamageTypeTagsProvider.java b/net/minecraft/data/tags/DamageTypeTagsProvider.java
-index 137aa98da2fb05f1a8b469ec4739c2feb056d116..3b7018c2c446c95b1a1939a11eaaecbc997f51c8 100644
---- a/net/minecraft/data/tags/DamageTypeTagsProvider.java
-+++ b/net/minecraft/data/tags/DamageTypeTagsProvider.java
-@@ -210,6 +210,6 @@ public class DamageTypeTagsProvider extends TagsProvider<DamageType> {
-             )
-             .addTag(DamageTypeTags.IS_PLAYER_ATTACK);
-         this.tag(DamageTypeTags.IS_MACE_SMASH).add(DamageTypes.MACE_SMASH);
--        this.tag(DamageTypeTags.BYPASSES_COOLDOWN);
-+        this.tag(DamageTypeTags.BYPASSES_COOLDOWN).add(DamageTypes.MAGIC, DamageTypes.INDIRECT_MAGIC, DamageTypes.WITHER); // Cartridge - effect damage ignores i-frames
-     }
- }
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
 index 51eb90a46bd61d47ec1964d86385420bf49df38f..b1908691334f1ee2238e8be59a738f74a0cca1ef 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
@@ -90,11 +78,48 @@ index 9cc810a308c9b9581ced90e31afc36f5f39bb950..d2df4baa4f729570e9cd2e700f833018
          float armorFraction = realArmor / 25.0F;
          ItemStack weaponItem = source.getWeaponItem();
          float modifiedArmorFraction;
+diff --git a/net/minecraft/world/damagesource/DamageSource.java b/net/minecraft/world/damagesource/DamageSource.java
+index 119f43def28641ef08fc7bc419ef35178e966e1b..4fc2f3914f82381fbbdbf0164629b54ae014248c 100644
+--- a/net/minecraft/world/damagesource/DamageSource.java
++++ b/net/minecraft/world/damagesource/DamageSource.java
+@@ -103,8 +103,23 @@ public class DamageSource {
+         damageSource.eventBlockDamager = this.eventBlockDamager;
+         damageSource.fromBlockSnapshot = this.fromBlockSnapshot;
+         damageSource.critical = this.critical;
++        damageSource.attackCharge = this.attackCharge; // Cartridge - charge damage after armor
+         return damageSource;
+     }
++
++    // Cartridge start - charge damage after armor
++    private float attackCharge = 1.0F;
++
++    public float attackCharge() {
++        return this.attackCharge;
++    }
++
++    public DamageSource attackCharge(final float attackCharge) {
++        final DamageSource damageSource = this.copy();
++        damageSource.attackCharge = attackCharge;
++        return damageSource;
++    }
++    // Cartridge end - charge damage after armor
+     // CraftBukkit end
+ 
+     @Override
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index bc375d57d11da02472a1a0329654f19ce0c7286e..345c99dfa28ae296a5f947aa1c78764c2c324191 100644
+index bc375d57d11da02472a1a0329654f19ce0c7286e..8d041651a9fad124773f138a22658b5142198bd7 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -1484,14 +1484,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -507,6 +507,8 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+             this.damageCooldownTime--;
+         }
+ 
++        if (this.effectCooldownTime > 0) this.effectCooldownTime--; // Cartridge - separate effect damage cooldown
++
+         if (this.isDeadOrDying() && this.level().shouldTickDeath(this)) {
+             this.tickDeath();
+         }
+@@ -1484,14 +1486,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
  
          EntityDamageEvent event; // CraftBukkit // Paper - move this into the actual invuln check....
          boolean tookFullDamage = true;
@@ -112,7 +137,7 @@ index bc375d57d11da02472a1a0329654f19ce0c7286e..345c99dfa28ae296a5f947aa1c78764c
              damage = this.computeAmountFromEntityDamageEvent(event);
              // Paper end - only call damage event when actuallyHurt will be called - move call logic down
  
-@@ -1501,7 +1501,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1501,7 +1503,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
              }
              if (this instanceof ServerPlayer && event.getDamage() == 0 && originalDamage == 0) return false; // Paper - revert to vanilla damage - players are not affected by damage that is 0 - skip damage if the vanilla damage is 0 and was not modified by plugins in the event.
              // CraftBukkit end
@@ -121,7 +146,7 @@ index bc375d57d11da02472a1a0329654f19ce0c7286e..345c99dfa28ae296a5f947aa1c78764c
              tookFullDamage = false;
          } else {
              // Paper start - only call damage event when actuallyHurt will be called - move call logic down
-@@ -1513,8 +1513,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1513,8 +1515,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
                  return false;
              }
              if (this instanceof ServerPlayer && event.getDamage() == 0 && originalDamage == 0) return false; // Paper - revert to vanilla damage - players are not affected by damage that is 0 - skip damage if the vanilla damage is 0 and was not modified by plugins in the event.
@@ -138,7 +163,7 @@ index bc375d57d11da02472a1a0329654f19ce0c7286e..345c99dfa28ae296a5f947aa1c78764c
              // this.actuallyHurt(level, source, damage);
              // CraftBukkit end
              this.hurtDuration = 10;
-@@ -2370,6 +2376,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -2370,6 +2378,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          }
      }
  
@@ -151,17 +176,22 @@ index bc375d57d11da02472a1a0329654f19ce0c7286e..345c99dfa28ae296a5f947aa1c78764c
      protected float getDamageAfterArmorAbsorb(final DamageSource damageSource, float damage) {
          if (!damageSource.is(DamageTypeTags.BYPASSES_ARMOR)) {
              // this.hurtArmor(damageSource, damage); // CraftBukkit - actuallyHurt(DamageSource, float, EntityDamageEvent) for damage handling
-@@ -2381,6 +2393,32 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -2381,6 +2395,38 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return damage;
      }
  
 +    // Cartridge start - damage cooldown bypasses
++    // Stay unused on players, which have their own effect timer in PlayerDamageCooldowns
++    private int effectCooldownTime;
++    private float lastEffectHurt;
++
 +    protected int getDamageCooldown(final DamageSource source) {
-+        return this.damageCooldownTime;
++        return com.mineinabyss.cartridge.combat.PlayerDamageCooldowns.isEffectDamage(source) ? this.effectCooldownTime : this.damageCooldownTime;
 +    }
 +
 +    protected void setDamageCooldown(final DamageSource source, final int ticks) {
-+        this.damageCooldownTime = ticks;
++        if (com.mineinabyss.cartridge.combat.PlayerDamageCooldowns.isEffectDamage(source)) this.effectCooldownTime = ticks;
++        else this.damageCooldownTime = ticks;
 +    }
 +
 +    protected int getDamageCooldownDuration(final DamageSource source) {
@@ -169,11 +199,12 @@ index bc375d57d11da02472a1a0329654f19ce0c7286e..345c99dfa28ae296a5f947aa1c78764c
 +    }
 +
 +    protected float getLastHurt(final DamageSource source) {
-+        return this.lastHurt;
++        return com.mineinabyss.cartridge.combat.PlayerDamageCooldowns.isEffectDamage(source) ? this.lastEffectHurt : this.lastHurt;
 +    }
 +
 +    protected void setLastHurt(final DamageSource source, final float damage) {
-+        this.lastHurt = damage;
++        if (com.mineinabyss.cartridge.combat.PlayerDamageCooldowns.isEffectDamage(source)) this.lastEffectHurt = damage;
++        else this.lastHurt = damage;
 +    }
 +
 +    protected boolean clearsDamageCooldown(final DamageSource source, final EntityDamageEvent event) {
@@ -184,7 +215,7 @@ index bc375d57d11da02472a1a0329654f19ce0c7286e..345c99dfa28ae296a5f947aa1c78764c
      protected float getDamageAfterMagicAbsorb(final DamageSource damageSource, float damage) {
          if (damageSource.is(DamageTypeTags.BYPASSES_EFFECTS)) {
              return damage;
-@@ -2471,7 +2509,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -2471,7 +2517,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          float blockingModifier = blocking.apply((double) damage).floatValue();
          damage += blockingModifier;
  
@@ -207,18 +238,20 @@ index 54a8384f1bc805865e81aeebcf1eadc89d097c91..30455da44655b893faed4eac6a24a84e
          "armor_toughness", new RangedAttribute("attribute.name.armor_toughness", 0.0, 0.0, 20.0).setSyncable(true)
      );
 diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
-index 49c63e883dca648a4ad6329b37da02b1aeeb95ac..aad6bf5facc0d49b627a60416cd5af01002ee76b 100644
+index 49c63e883dca648a4ad6329b37da02b1aeeb95ac..bc0951b7e935ee20008fc8df9d777eb2d68ee793 100644
 --- a/net/minecraft/world/entity/player/Player.java
 +++ b/net/minecraft/world/entity/player/Player.java
-@@ -844,6 +844,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+@@ -844,7 +844,8 @@ public abstract class Player extends Avatar implements ContainerUser {
  
      @Override
      protected void hurtArmor(final DamageSource damageSource, final float damage) {
+-        this.doHurtEquipment(damageSource, damage, EquipmentSlot.FEET, EquipmentSlot.LEGS, EquipmentSlot.CHEST, EquipmentSlot.HEAD);
 +        if (!this.isReducedByArmor(damageSource)) return; // Cartridge - flat armor reduction
-         this.doHurtEquipment(damageSource, damage, EquipmentSlot.FEET, EquipmentSlot.LEGS, EquipmentSlot.CHEST, EquipmentSlot.HEAD);
++        this.doHurtEquipment(damageSource, damage * damageSource.attackCharge(), EquipmentSlot.FEET, EquipmentSlot.LEGS, EquipmentSlot.CHEST, EquipmentSlot.HEAD); // Cartridge - charge damage after armor
      }
  
-@@ -852,6 +853,49 @@ public abstract class Player extends Avatar implements ContainerUser {
+     @Override
+@@ -852,6 +853,56 @@ public abstract class Player extends Avatar implements ContainerUser {
          this.doHurtEquipment(damageSource, damage, EquipmentSlot.HEAD);
      }
  
@@ -233,7 +266,14 @@ index 49c63e883dca648a4ad6329b37da02b1aeeb95ac..aad6bf5facc0d49b627a60416cd5af01
 +        if (!this.isReducedByArmor(damageSource)) {
 +            return damage;
 +        }
-+        return com.mineinabyss.cartridge.combat.FlatArmor.reduce(damage, lastHurt, this.getEffectiveArmor(damageSource));
++        return com.mineinabyss.cartridge.combat.FlatArmor.reduce(damage, lastHurt, this.getEffectiveArmor(damageSource), damageSource.attackCharge());
++    }
++
++    // Kept as a pre-armor amount so events, shields and i-frames keep working on the damage before armor
++    private float chargeDamageScale(final DamageSource damageSource, final float fullDamage) {
++        if (fullDamage <= 0.0F) return 1.0F;
++        final float armor = this.isReducedByArmor(damageSource) && !this.canBlockAttack(damageSource, fullDamage) ? this.getEffectiveArmor(damageSource) : 0.0F;
++        return com.mineinabyss.cartridge.combat.FlatArmor.beforeArmor(fullDamage, armor, damageSource.attackCharge()) / fullDamage;
 +    }
 +
 +    private boolean isReducedByArmor(final DamageSource damageSource) {
@@ -268,7 +308,28 @@ index 49c63e883dca648a4ad6329b37da02b1aeeb95ac..aad6bf5facc0d49b627a60416cd5af01
      @Override
      // CraftBukkit start
      protected boolean actuallyHurt(final ServerLevel level, final DamageSource source, float dmg, org.bukkit.event.entity.EntityDamageEvent event) { // void -> boolean
-@@ -1099,7 +1143,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+@@ -1079,8 +1130,18 @@ public abstract class Player extends Avatar implements ContainerUser {
+             ItemStack attackingItemStack = this.getWeaponItem();
+             DamageSource damageSource = this.createAttackSource(attackingItemStack); final DamageSource dmgSourceFinal = damageSource; // Paper - damage events
+             float attackStrengthScale = this.getAttackStrengthScale(0.5F);
+-            float magicBoost = attackStrengthScale * (this.getEnchantedDamage(entity, baseDamage, damageSource) - baseDamage);
+-            baseDamage *= this.baseDamageScaleFactor();
++            // Cartridge start - charge damage after armor
++            float magicBoost = this.getEnchantedDamage(entity, baseDamage, damageSource) - baseDamage;
++            if (entity instanceof Player victim) {
++                damageSource = damageSource.attackCharge(com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().combat.chargeFactor(attackStrengthScale));
++                final float chargeScale = victim.chargeDamageScale(damageSource, baseDamage + magicBoost);
++                magicBoost *= chargeScale;
++                baseDamage *= chargeScale;
++            } else {
++                magicBoost *= attackStrengthScale;
++                baseDamage *= this.baseDamageScaleFactor();
++            }
++            // Cartridge end - charge damage after armor
+             this.onAttack(entity); // Paper
+             final float dmgFinal = magicBoost; // Paper - damage events
+             if (!this.deflectProjectile(entity, () -> !org.bukkit.craftbukkit.event.CraftEventFactory.handleNonLivingEntityDamageEvent(entity, dmgSourceFinal, dmgFinal, false))) {
+@@ -1099,7 +1160,7 @@ public abstract class Player extends Avatar implements ContainerUser {
                      criticalAttack = criticalAttack && !this.level().paperConfig().entities.behavior.disablePlayerCrits; // Paper - Toggleable player crits
                      if (criticalAttack) {
                          damageSource = damageSource.critical(); // Paper - critical damage API
@@ -277,3 +338,23 @@ index 49c63e883dca648a4ad6329b37da02b1aeeb95ac..aad6bf5facc0d49b627a60416cd5af01
                      }
  
                      float totalDamage = baseDamage + magicBoost;
+@@ -1367,9 +1428,17 @@ public abstract class Player extends Avatar implements ContainerUser {
+         }
+ 
+         ItemStack weaponItem = this.getItemBySlot(slot);
+-        DamageSource damageSource = this.createAttackSource(weaponItem);
++        // Cartridge start - charge damage after armor
++        final boolean scalesWithCharge = !this.isUsingItem() || this.getUsedItemHand().asEquipmentSlot() != slot;
++        final float attackCharge = scalesWithCharge && target instanceof Player ? com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().combat.chargeFactor(this.getAttackStrengthScale(0.5F)) : 1.0F;
++        DamageSource damageSource = this.createAttackSource(weaponItem).attackCharge(attackCharge);
+         float magicBoost = this.getEnchantedDamage(target, baseDamage, damageSource) - baseDamage;
+-        if (!this.isUsingItem() || this.getUsedItemHand().asEquipmentSlot() != slot) {
++        if (scalesWithCharge && target instanceof Player victim) {
++            final float chargeScale = victim.chargeDamageScale(damageSource, baseDamage + magicBoost);
++            magicBoost *= chargeScale;
++            baseDamage *= chargeScale;
++        } else if (scalesWithCharge) {
++        // Cartridge end - charge damage after armor
+             magicBoost *= this.getAttackStrengthScale(0.5F);
+             baseDamage *= this.baseDamageScaleFactor();
+         }

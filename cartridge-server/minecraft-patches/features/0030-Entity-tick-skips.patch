@@ -231,7 +231,7 @@ index 689094117da0f9560fc1a06e1f70fe2efc91d01f..db08e85947dee60a75abdc05d8b4fca5
          double minX = bb.minX,
                  minY = bb.minY,
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index 48ff3e1424c73a4977db4ec256df52094613fa92..6bc7135f547bff0c99bfe2a3da83bf0ec9b55af9 100644
+index fb2b377873b825ef0608b99a1a485284635b92b1..9c2b2ef1bd3405ceac105209e4e414403404bc36 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
 @@ -350,7 +350,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
@@ -257,7 +257,7 @@ index 48ff3e1424c73a4977db4ec256df52094613fa92..6bc7135f547bff0c99bfe2a3da83bf0e
                  double dist = level.getWorldBorder().getDistanceToBorder(this) + level.getWorldBorder().getSafeZone();
                  if (dist < 0.0) {
                      double damagePerBlock = level.getWorldBorder().getDamagePerBlock();
-@@ -553,7 +555,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -555,7 +557,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return 0.0F;
      }
  
@@ -272,7 +272,7 @@ index 48ff3e1424c73a4977db4ec256df52094613fa92..6bc7135f547bff0c99bfe2a3da83bf0e
          AttributeInstance speed = this.getAttribute(Attributes.MOVEMENT_SPEED);
          if (speed != null) {
              if (speed.getModifier(SPEED_MODIFIER_POWDER_SNOW_ID) != null) {
-@@ -563,6 +572,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -565,6 +574,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      }
  
      protected void tryAddFrost() {
@@ -280,7 +280,7 @@ index 48ff3e1424c73a4977db4ec256df52094613fa92..6bc7135f547bff0c99bfe2a3da83bf0e
          if (!this.getBlockStateOnLegacy().isAir()) {
              int ticksFrozen = this.getTicksFrozen();
              if (ticksFrozen > 0) {
-@@ -573,6 +583,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -575,6 +585,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
  
                  float slowAmount = -0.05F * this.getPercentFrozen();
                  speed.addTransientModifier(new AttributeModifier(SPEED_MODIFIER_POWDER_SNOW_ID, slowAmount, AttributeModifier.Operation.ADD_VALUE));
@@ -288,7 +288,7 @@ index 48ff3e1424c73a4977db4ec256df52094613fa92..6bc7135f547bff0c99bfe2a3da83bf0e
              }
          }
      }
-@@ -1393,6 +1404,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1395,6 +1406,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
              return (float) player.getBukkitEntity().getHealth();
          }
          // CraftBukkit end
@@ -296,7 +296,7 @@ index 48ff3e1424c73a4977db4ec256df52094613fa92..6bc7135f547bff0c99bfe2a3da83bf0e
          return this.entityData.get(DATA_HEALTH_ID);
      }
  
-@@ -1439,6 +1451,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1441,6 +1453,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return this.hurtTime > 0;
      }
  
@@ -311,7 +311,7 @@ index 48ff3e1424c73a4977db4ec256df52094613fa92..6bc7135f547bff0c99bfe2a3da83bf0e
      @Override
      public boolean hurtServer(final ServerLevel level, final DamageSource source, float damage) {
          if (this.isInvulnerableTo(level, source)) {
-@@ -3104,7 +3124,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3112,7 +3132,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      }
  
      public void travel(final Vec3 input) {
@@ -320,7 +320,7 @@ index 48ff3e1424c73a4977db4ec256df52094613fa92..6bc7135f547bff0c99bfe2a3da83bf0e
              this.travelInFluid(input);
          } else if (this.isFallFlying()) {
              this.travelFallFlying(input);
-@@ -3142,13 +3162,17 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3150,13 +3170,17 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      }
  
      private void travelInAir(final Vec3 input) {
@@ -341,7 +341,7 @@ index 48ff3e1424c73a4977db4ec256df52094613fa92..6bc7135f547bff0c99bfe2a3da83bf0e
          double movementY = movement.y;
          MobEffectInstance levitationEffect = this.getEffect(MobEffects.LEVITATION);
          if (levitationEffect != null) {
-@@ -3172,6 +3196,32 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3180,6 +3204,32 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          }
      }
  
@@ -374,7 +374,7 @@ index 48ff3e1424c73a4977db4ec256df52094613fa92..6bc7135f547bff0c99bfe2a3da83bf0e
      @Override
      public float getAirDrag() {
          return computeModifiedFriction(this.omnidirectionalAirMover() ? 0.91F : 0.98F, (float)this.getAttributeValue(Attributes.AIR_DRAG_MODIFIER));
-@@ -3939,6 +3989,33 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3947,6 +3997,33 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      protected void serverAiStep() {
      }
  
@@ -408,7 +408,7 @@ index 48ff3e1424c73a4977db4ec256df52094613fa92..6bc7135f547bff0c99bfe2a3da83bf0e
      protected void pushEntities() {
          // Paper start - don't run getEntities if we're not going to use its result
          if (!this.isPushable()) {
-@@ -3955,7 +4032,15 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3963,7 +4040,15 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
              return;
          }
          // Paper end - don't run getEntities if we're not going to use its result

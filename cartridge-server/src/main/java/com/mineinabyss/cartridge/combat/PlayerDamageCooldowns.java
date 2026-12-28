@@ -3,6 +3,7 @@ package com.mineinabyss.cartridge.combat;
 import com.mineinabyss.cartridge.config.CartridgeGlobalConfig;
 import java.util.Arrays;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.player.Player;
 import org.jspecify.annotations.NullMarked;
 
@@ -12,7 +13,7 @@ public final class PlayerDamageCooldowns {
     private static final int VANILLA_DURATION = 20;
 
     private enum Group {
-        PLAYERS, ENTITIES, ENVIRONMENT
+        PLAYERS, ENTITIES, ENVIRONMENT, EFFECTS
     }
 
     private final int[] ticks = new int[Group.values().length];
@@ -24,7 +25,12 @@ public final class PlayerDamageCooldowns {
         this.player = player;
     }
 
+    public static boolean isEffectDamage(final DamageSource source) {
+        return source.is(DamageTypes.MAGIC) || source.is(DamageTypes.INDIRECT_MAGIC) || source.is(DamageTypes.WITHER);
+    }
+
     private Group groupOf(final DamageSource source) {
+        if (isEffectDamage(source)) return Group.EFFECTS;
         // Self damage must not start the timer for other players, or shooting yourself would block their hits
         if (source.getEntity() == this.player) return Group.ENVIRONMENT;
         if (source.getEntity() instanceof Player) return Group.PLAYERS;
@@ -80,6 +86,7 @@ public final class PlayerDamageCooldowns {
             case PLAYERS -> iFrames.fromPlayers;
             case ENTITIES -> iFrames.fromEntities;
             case ENVIRONMENT -> iFrames.fromEnvironment;
+            case EFFECTS -> iFrames.fromEffects;
         };
     }
 }

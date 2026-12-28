@@ -17,10 +17,10 @@ index 9c99d5688384a2ff5410646a080f253fce2cfe60..e0f583065f86b9a736ab632a6afb7ae5
      public ServerPlayer(final MinecraftServer server, final ServerLevel level, final GameProfile gameProfile, final ClientInformation clientInformation) {
          super(level, gameProfile);
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index 6bc7135f547bff0c99bfe2a3da83bf0ec9b55af9..72528a7ab32f1f018142bd687c4c0403ca927f5c 100644
+index 9c2b2ef1bd3405ceac105209e4e414403404bc36..e6bcb0d881ac79a1d641da793a667dd1ec2c7772 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -3896,13 +3896,13 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3904,13 +3904,13 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          profiler.pop();
          if (this.level() instanceof ServerLevel serverLevel) {
              profiler.push("freezing");

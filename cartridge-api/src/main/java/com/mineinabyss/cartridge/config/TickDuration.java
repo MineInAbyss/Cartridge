@@ -1,5 +1,6 @@
 package com.mineinabyss.cartridge.config;
 
+import java.math.BigDecimal;
 import java.util.OptionalInt;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -31,6 +32,6 @@ public final class TickDuration {
     }
 
     public static String format(final int ticks) {
-        return ticks * 50L + "ms";
+        return BigDecimal.valueOf(ticks * 5L, 2).stripTrailingZeros().toPlainString() + "s";
     }
 }

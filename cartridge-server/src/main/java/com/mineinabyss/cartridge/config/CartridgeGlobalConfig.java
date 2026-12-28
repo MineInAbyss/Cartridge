@@ -136,12 +136,16 @@ public final class CartridgeGlobalConfig {
     public static final class Combat {
         private final float pvpCritBonus;
         private final float pveCritMultiplier;
+        public final float pvpMinChargeDamage;
+        private final double pvpChargeExponent;
         public final boolean applyArmorOnceDuringIFrames;
         public final IFrames playerIFrames;
 
         private Combat(final @Nullable ConfigurationSection section) {
             this.pvpCritBonus = (float) Math.max(0.0, section == null ? 2.0 : section.getDouble("pvpCritBonus", 2.0));
             this.pveCritMultiplier = (float) Math.max(0.0, section == null ? 1.5 : section.getDouble("pveCritMultiplier", 1.5));
+            this.pvpMinChargeDamage = (float) Math.max(0.0, section == null ? 0.5 : section.getDouble("pvpMinChargeDamage", 0.5));
+            this.pvpChargeExponent = Math.max(0.0, section == null ? 2.0 : section.getDouble("pvpChargeExponent", 2.0));
             this.applyArmorOnceDuringIFrames = section == null || section.getBoolean("applyArmorOnceDuringIFrames", true);
             this.playerIFrames = new IFrames(section == null ? null : section.getConfigurationSection("playerIFrames"));
         }
@@ -150,15 +154,23 @@ public final class CartridgeGlobalConfig {
             return againstPlayer ? damage + this.pvpCritBonus : damage * this.pveCritMultiplier;
         }
 
+        public float chargeFactor(final float attackStrength) {
+            return (float) Math.pow(attackStrength, this.pvpChargeExponent);
+        }
+
         private void write(final ConfigurationSection section) {
             section.set("pvpCritBonus", (double) this.pvpCritBonus);
             section.setComments("pvpCritBonus", List.of("Flat damage a melee crit adds against another player, before armor"));
             section.set("pveCritMultiplier", (double) this.pveCritMultiplier);
             section.setComments("pveCritMultiplier", List.of("Damage multiplier of a melee crit against anything that is not a player, vanilla is 1.5"));
+            section.set("pvpMinChargeDamage", (double) this.pvpMinChargeDamage);
+            section.setComments("pvpMinChargeDamage", List.of("Damage a melee hit with no charge deals to another player, after armor", "It grows from here to the damage of a full hit as the weapon charges"));
+            section.set("pvpChargeExponent", this.pvpChargeExponent);
+            section.setComments("pvpChargeExponent", List.of("Shape of that growth, 1 is linear and higher values reward waiting for a full charge more"));
             section.set("applyArmorOnceDuringIFrames", this.applyArmorOnceDuringIFrames);
             section.setComments("applyArmorOnceDuringIFrames", List.of("When a stronger hit lands on a player during i-frames, true makes both hits together deal what the stronger hit would have dealt alone", "false takes the player's armor off both hits"));
             this.playerIFrames.write(section.createSection("playerIFrames"));
-            section.setComments("playerIFrames", List.of("How long a player who was hit is immune to more damage from the same kind of source, vanilla is 500ms and 0s turns it off", "Takes ms, s, m or t for ticks, rounded to whole ticks of 50ms", "Each kind has its own timer, so a hit from a player does not block a hit from a mob", "As in vanilla a stronger hit still deals the difference"));
+            section.setComments("playerIFrames", List.of("How long a player who was hit is immune to more damage from the same kind of source, vanilla is 0.5s and 0s turns it off", "Takes s, t for ticks, m or ms, rounded to whole ticks of 0.05s", "Each kind has its own timer, so a hit from a player does not block a hit from a mob", "As in vanilla a stronger hit still deals the difference"));
         }
     }
 
@@ -168,11 +180,13 @@ public final class CartridgeGlobalConfig {
         public final int fromPlayers;
         public final int fromEntities;
         public final int fromEnvironment;
+        public final int fromEffects;
 
         private IFrames(final @Nullable ConfigurationSection section) {
             this.fromPlayers = ticks(section, "fromPlayers");
             this.fromEntities = ticks(section, "fromEntities");
             this.fromEnvironment = ticks(section, "fromEnvironment");
+            this.fromEffects = ticks(section, "fromEffects");
         }
 
         private static int ticks(final @Nullable ConfigurationSection section, final String key) {
@@ -180,7 +194,7 @@ public final class CartridgeGlobalConfig {
             if (text == null) return DEFAULT_TICKS;
             final OptionalInt ticks = TickDuration.parse(text);
             if (ticks.isEmpty()) {
-                LOGGER.warn("combat.playerIFrames.{} is not a duration like 500ms, 0.5s or 10t, using the default", key);
+                LOGGER.warn("combat.playerIFrames.{} is not a duration like 0.5s or 10t, using the default", key);
             }
             return ticks.orElse(DEFAULT_TICKS);
         }
@@ -189,6 +203,8 @@ public final class CartridgeGlobalConfig {
             section.set("fromPlayers", TickDuration.format(this.fromPlayers));
             section.set("fromEntities", TickDuration.format(this.fromEntities));
             section.set("fromEnvironment", TickDuration.format(this.fromEnvironment));
+            section.set("fromEffects", TickDuration.format(this.fromEffects));
+            section.setComments("fromEffects", List.of("Poison, wither and other magic damage"));
         }
     }
 
