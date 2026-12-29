@@ -254,6 +254,7 @@ public final class CartridgeGlobalConfig {
         public final boolean fastPushableCheck;
         public final boolean disableRaids;
         public final boolean fastChunkPacketWrite;
+        public final boolean shareEncodedChunkSections;
         public final boolean skipInsideBlockChecksWithoutEffects;
         public final boolean nearbyPlayerLookup;
         public final boolean nearbyPlayerBroadcast;
@@ -298,6 +299,7 @@ public final class CartridgeGlobalConfig {
             this.fastPushableCheck = section != null && section.getBoolean("fastPushableCheck", false);
             this.disableRaids = section != null && section.getBoolean("disableRaids", false);
             this.fastChunkPacketWrite = section != null && section.getBoolean("fastChunkPacketWrite", false);
+            this.shareEncodedChunkSections = section != null && section.getBoolean("shareEncodedChunkSections", false);
             this.skipInsideBlockChecksWithoutEffects = section != null && section.getBoolean("skipInsideBlockChecksWithoutEffects", false);
             this.nearbyPlayerLookup = section != null && section.getBoolean("nearbyPlayerLookup", false);
             this.nearbyPlayerBroadcast = section != null && section.getBoolean("nearbyPlayerBroadcast", false);
@@ -334,6 +336,7 @@ public final class CartridgeGlobalConfig {
 
         private void warnMissingDependencies() {
             warnIfMissing(this.cacheDespawnDistance, "cacheDespawnDistance", this.optimizeMobDespawn, "optimizeMobDespawn");
+            warnIfMissing(this.shareEncodedChunkSections, "shareEncodedChunkSections", this.fastChunkPacketWrite, "fastChunkPacketWrite");
             warnIfMissing(this.sectionCellMasks, "sectionCellMasks", this.cacheFluidCheckChunk || this.skipInsideBlockChecksWithoutEffects, "cacheFluidCheckChunk or skipInsideBlockChecksWithoutEffects");
             warnIfMissing(this.cacheDryFluidChecks, "cacheDryFluidChecks", this.cacheFluidCheckChunk && this.sectionCellMasks, "cacheFluidCheckChunk and performance.sectionCellMasks");
             warnIfMissing(this.skipInertWaterAndTripwireCells, "skipInertWaterAndTripwireCells", this.skipInsideBlockChecksWithoutEffects && this.sectionCellMasks, "skipInsideBlockChecksWithoutEffects and performance.sectionCellMasks");
@@ -362,6 +365,8 @@ public final class CartridgeGlobalConfig {
             section.setComments("disableRaids", List.of("No raid can start or keep running in any world whatever the raids gamerule says, and raider mobs skip their raid join checks"));
             section.set("fastChunkPacketWrite", this.fastChunkPacketWrite);
             section.setComments("fastChunkPacketWrite", List.of("Chunk packets write block data in bulk into a reused buffer instead of sizing it first and writing it one long at a time", "The section bytes are unchanged, heightmaps are written in a fixed order, and chunks with Anti-Xray keep the old path"));
+            section.set("shareEncodedChunkSections", this.shareEncodedChunkSections);
+            section.setComments("shareEncodedChunkSections", List.of("Needs fastChunkPacketWrite", "Players who are sent the same unchanged chunk within 5 seconds share its encoded blocks and biomes instead of encoding them once per player, light and block entities are still read for every player", "A plugin writing section storage directly, without marking the chunk unsaved, is seen up to 5 seconds late"));
             section.set("skipInsideBlockChecksWithoutEffects", this.skipInsideBlockChecksWithoutEffects);
             section.setComments("skipInsideBlockChecksWithoutEffects", List.of("Entity inside block checks are skipped when every chunk section they could touch holds no fluid and no block that reacts to entities inside it", "Players only skip while each of their enter_block advancement criteria names blocks that always stop the skip"));
             section.set("nearbyPlayerLookup", this.nearbyPlayerLookup);

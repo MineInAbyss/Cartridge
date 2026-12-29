@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Tue, 29 Dec 2026 14:28:50 +0100
+Subject: [PATCH] Send light data without a second copy
+
+
+diff --git a/net/minecraft/network/protocol/game/ClientboundLightUpdatePacketData.java b/net/minecraft/network/protocol/game/ClientboundLightUpdatePacketData.java
+index 53ccc1f38cba87c4eb05f37e122c3def5fd4a660..1714b0062be0e71be95aa523c262c27b5e4cbaec 100644
+--- a/net/minecraft/network/protocol/game/ClientboundLightUpdatePacketData.java
++++ b/net/minecraft/network/protocol/game/ClientboundLightUpdatePacketData.java
+@@ -67,7 +67,7 @@ public record ClientboundLightUpdatePacketData(
+                 emptyMask.set(sectionIndex);
+             } else {
+                 mask.set(sectionIndex);
+-                updates.add(data.copy().getData());
++                updates.add(data.getData()); // Cartridge - Starlight already returns a copy
+             }
+         }
+     }

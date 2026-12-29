@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Tue, 29 Dec 2026 14:28:50 +0100
+Subject: [PATCH] Share encoded chunk sections
+
+
+diff --git a/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java b/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
+index 4fc6b69300ce9103e4d90647481e1fc4163e0717..54a30477ceac7778493d6c00e13031842222aca6 100644
+--- a/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
++++ b/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
+@@ -85,7 +85,11 @@ public class ClientboundLevelChunkPacketData {
+         }
+         // Anti-Xray keeps offsets into the final array, so it needs the pre-sized buffer
+         if (fastWrite && chunkPacketInfo == null) {
+-            this.buffer = cartridge$writeSectionsWithoutSizePass(levelChunk.getSections());
++            // Cartridge start - Share encoded chunk sections
++            this.buffer = com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.shareEncodedChunkSections && io.papermc.paper.util.MCUtil.isMainThread()
++                ? com.mineinabyss.cartridge.perf.SentSectionBytes.encode(levelChunk)
++                : cartridge$writeSectionsWithoutSizePass(levelChunk.getSections());
++            // Cartridge end - Share encoded chunk sections
+         } else {
+         this.buffer = new byte[calculateChunkSize(levelChunk)];
+         // Paper start - Anti-Xray - Add chunk packet info
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index 9675484d3c8c55da0e125158c374c31f2f3fe30b..546f37becfeec21a5c0a2aeee52432539ab44346 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -87,6 +87,7 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+     private final Map<BlockPos, LevelChunk.RebindableTickingBlockEntityWrapper> tickersInLevel = Maps.newHashMap();
+     private boolean loaded;
+     public boolean cartridge$inFullChunkMap; // Cartridge - Cache fluid check chunk
++    public volatile com.mineinabyss.cartridge.perf.@Nullable SentSectionBytes cartridge$sentSections; // Cartridge - Share encoded chunk sections
+     private final ServerLevel level; // CraftBukkit - type
+     private @Nullable Supplier<FullChunkStatus> fullStatus;
+     private LevelChunk.@Nullable PostLoadProcessor postLoad;
+@@ -251,6 +252,7 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+     @Override
+     public void markUnsaved() {
+         this.cartridge$tickingBlocksDirty = true; // Cartridge - Optimize random tick, FAWE and Axiom write or replace sections directly and then mark the chunk unsaved
++        this.cartridge$sentSections = null; // Cartridge - Share encoded chunk sections, for the same direct section writes
+         boolean wasUnsaved = this.isUnsaved();
+         super.markUnsaved();
+         if (!wasUnsaved) {
