@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Tue, 29 Dec 2026 14:28:50 +0100
+Subject: [PATCH] Skip empty equipment
+
+
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index e6bcb0d881ac79a1d641da793a667dd1ec2c7772..4d5b851e5c4124dad32fc8007217f2fcbe6459c9 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -237,6 +237,16 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+     public CombatTracker combatTracker = new CombatTracker(this);
+     private final Map<Holder<MobEffect>, MobEffectInstance> activeEffects = Maps.newHashMap();
+     private final Map<EquipmentSlot, ItemStack> lastEquipmentItems = Util.makeEnumMap(EquipmentSlot.class, slot -> ItemStack.EMPTY);
++    // Cartridge start - Skip empty equipment
++    private static final ClassValue<Boolean> CARTRIDGE_OVERRIDES_ITEM_LOOKUP = new ClassValue<>() {
++        @Override
++        protected Boolean computeValue(final Class<?> type) {
++            return com.mineinabyss.cartridge.perf.InsideBlockEffects.declaresUpTo(type, LivingEntity.class, "getItemBySlot", EquipmentSlot.class);
++        }
++    };
++    private final boolean cartridge$overridesItemLookup = CARTRIDGE_OVERRIDES_ITEM_LOOKUP.get(this.getClass());
++    private boolean cartridge$lastEquipmentEmpty = true;
++    // Cartridge end - Skip empty equipment
+     private final LivingEntity.SwingState swingState = new LivingEntity.SwingState();
+     private boolean discardFriction = false;
+     public int removeArrowTime;
+@@ -2976,6 +2986,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         return this.equipment.get(slot);
+     }
+ 
++    // Cartridge start - Skip empty equipment
++    public final boolean cartridge$hasNoEquipment() {
++        return !this.cartridge$overridesItemLookup && this.equipment.isEmpty();
++    }
++    // Cartridge end - Skip empty equipment
++
+     public void setItemSlot(final EquipmentSlot slot, final ItemStack itemStack) {
+         // Paper start
+         this.setItemSlot(slot, itemStack, false);
+@@ -3697,6 +3713,13 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         Map<org.bukkit.inventory.EquipmentSlot, io.papermc.paper.event.entity.EntityEquipmentChangedEvent.EquipmentChange> equipmentChanges = null;
+         // Paper end - EntityEquipmentChangedEvent
+ 
++        // Cartridge start - Skip empty equipment
++        final boolean ownLastItems = lastEquipmentItems == this.lastEquipmentItems;
++        final boolean noEquipment = ownLastItems && this.cartridge$hasNoEquipment();
++        if (noEquipment && this.cartridge$lastEquipmentEmpty) {
++            return null;
++        }
++        // Cartridge end - Skip empty equipment
+         for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+             ItemStack previous = lastEquipmentItems.get(slot);
+             ItemStack current = this.getItemBySlot(slot);
+@@ -3722,6 +3745,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+             }
+         }
+ 
++        if (ownLastItems) this.cartridge$lastEquipmentEmpty = noEquipment && changedItems == null; // Cartridge - Skip empty equipment
+         if (changedItems != null) {
+             for (Entry<EquipmentSlot, ItemStack> entry : changedItems.entrySet()) {
+                 EquipmentSlot slot = entry.getKey();
+diff --git a/net/minecraft/world/item/enchantment/Enchantment.java b/net/minecraft/world/item/enchantment/Enchantment.java
+index d6105aa411d694be8bdcc5301ea96d0ee0b55245..c3790be267242522f9564d98b00e8bad11a631fd 100644
+--- a/net/minecraft/world/item/enchantment/Enchantment.java
++++ b/net/minecraft/world/item/enchantment/Enchantment.java
+@@ -395,6 +395,7 @@ public record Enchantment(Component description, Enchantment.EnchantmentDefiniti
+     }
+ 
+     public void tick(final ServerLevel serverLevel, final int enchantmentLevel, final EnchantedItemInUse item, final Entity entity) {
++        if (this.getEffects(EnchantmentEffectComponents.TICK).isEmpty()) return; // Cartridge - Skip empty equipment
+         applyEffects(
+             this.getEffects(EnchantmentEffectComponents.TICK),
+             entityContext(serverLevel, enchantmentLevel, entity, entity.position()),
+diff --git a/net/minecraft/world/item/enchantment/EnchantmentHelper.java b/net/minecraft/world/item/enchantment/EnchantmentHelper.java
+index 9c667a09fcea23b4072c0616837b685e256e0462..b82eb3841014334f51ea736eaffd120b04ac12b6 100644
+--- a/net/minecraft/world/item/enchantment/EnchantmentHelper.java
++++ b/net/minecraft/world/item/enchantment/EnchantmentHelper.java
+@@ -156,6 +156,7 @@ public class EnchantmentHelper {
+     }
+ 
+     private static void runIterationOnEquipment(final LivingEntity owner, final EnchantmentHelper.EnchantmentInSlotVisitor method) {
++        if (owner.cartridge$hasNoEquipment()) return; // Cartridge - Skip empty equipment
+         for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+             runIterationOnItem(owner.getItemBySlot(slot), slot, owner, method);
+         }

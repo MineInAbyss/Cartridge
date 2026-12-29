@@ -178,7 +178,7 @@ public final class InsideBlockEffects {
         return true;
     }
 
-    static boolean declaresUpTo(Class<?> type, final Class<?> base, final String name, final Class<?>... parameters) {
+    public static boolean declaresUpTo(Class<?> type, final Class<?> base, final String name, final Class<?>... parameters) {
         while (type != null && type != base) {
             try {
                 type.getDeclaredMethod(name, parameters);

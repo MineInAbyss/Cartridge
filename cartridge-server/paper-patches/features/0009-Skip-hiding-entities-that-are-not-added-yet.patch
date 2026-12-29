@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Tue, 29 Dec 2026 14:28:50 +0100
+Subject: [PATCH] Skip hiding entities that are not added yet
+
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftEntity.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftEntity.java
+index 7e2c1b1cab2aeacf10915327259c58c09d0d0a19..bb533319898eae2fcd2df43067812432bbd430ab 100644
+--- a/src/main/java/org/bukkit/craftbukkit/entity/CraftEntity.java
++++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftEntity.java
+@@ -766,7 +766,7 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
+                 for (Player player : this.server.getOnlinePlayers()) {
+                     ((CraftPlayer) player).resetAndShowEntity(this);
+                 }
+-            } else {
++            } else if (this.isInWorld()) { // Cartridge - nobody can see an entity that is not added yet
+                 // Hiding by default, reset and hide from all players
+                 for (Player player : this.server.getOnlinePlayers()) {
+                     ((CraftPlayer) player).resetAndHideEntity(this);

@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Tue, 29 Dec 2026 14:28:50 +0100
+Subject: [PATCH] Refresh equal slot copies
+
+
+diff --git a/net/minecraft/core/component/PatchedDataComponentMap.java b/net/minecraft/core/component/PatchedDataComponentMap.java
+index 733ab490a3b1fab29fc18ff5940322a69d36754d..c3630b71dd53084f3539b5ec5944c47295f147b2 100644
+--- a/net/minecraft/core/component/PatchedDataComponentMap.java
++++ b/net/minecraft/core/component/PatchedDataComponentMap.java
+@@ -214,6 +214,12 @@ public final class PatchedDataComponentMap implements DataComponentMap {
+         return new PatchedDataComponentMap(this.prototype, this.patch, true);
+     }
+ 
++    // Cartridge start - Refresh equal slot copies
++    public boolean cartridge$sharesPatch(final PatchedDataComponentMap other) {
++        return this.patch == other.patch;
++    }
++    // Cartridge end - Refresh equal slot copies
++
+     // Cartridge start - Cache max stack size
+     // 0 until resolved, a resolved size is at least 1
+     private int cartridge$maxStackSize;
+diff --git a/net/minecraft/world/inventory/AbstractContainerMenu.java b/net/minecraft/world/inventory/AbstractContainerMenu.java
+index c223581e30414842ce24079b47c82639d36b7e73..9a83cfb54e3328f23e4dcbeac06e85666c248e36 100644
+--- a/net/minecraft/world/inventory/AbstractContainerMenu.java
++++ b/net/minecraft/world/inventory/AbstractContainerMenu.java
+@@ -311,6 +311,11 @@ public abstract class AbstractContainerMenu {
+             for (ContainerListener containerListener : this.containerListeners) {
+                 containerListener.slotChanged(this, i, localExpected, newItem); // Paper - Add PlayerInventorySlotChangeEvent
+             }
++        // Cartridge start - Refresh equal slot copies
++        // An item rewritten with equal contents no longer shares its component map with the copy, and would be compared in full every tick
++        } else if (!current.isEmpty() && !localExpected.cartridge$sharesComponents(current)) {
++            this.lastSlots.set(i, currentCopy.get());
++        // Cartridge end - Refresh equal slot copies
+         }
+     }
+ 
+diff --git a/net/minecraft/world/inventory/RemoteSlot.java b/net/minecraft/world/inventory/RemoteSlot.java
+index 14146628c5b1a972317f9889ff6a45ab1f697f67..2d3a42ac7fe2ee3b2211088226239f6a6dfe3dbd 100644
+--- a/net/minecraft/world/inventory/RemoteSlot.java
++++ b/net/minecraft/world/inventory/RemoteSlot.java
+@@ -51,7 +51,11 @@ public interface RemoteSlot {
+         @Override
+         public boolean matches(final ItemStack local) {
+             if (this.remoteStack != null) {
+-                return ItemStack.matches(this.remoteStack, local);
++                // Cartridge start - Refresh equal slot copies
++                if (!ItemStack.matches(this.remoteStack, local)) return false;
++                if (!local.isEmpty() && !this.remoteStack.cartridge$sharesComponents(local)) this.remoteStack = local.copy();
++                return true;
++                // Cartridge end - Refresh equal slot copies
+             } else if (this.remoteHash != null && this.remoteHash.matches(local, this.hasher)) {
+                 this.remoteStack = local.copy();
+                 return true;
+diff --git a/net/minecraft/world/item/ItemStack.java b/net/minecraft/world/item/ItemStack.java
+index aad4ff1eb8c64cb03b2dc7d8da15ef6b6a787f72..8046f847aa2668efe66605a2cdb43308a1bdc6d1 100644
+--- a/net/minecraft/world/item/ItemStack.java
++++ b/net/minecraft/world/item/ItemStack.java
+@@ -870,6 +870,12 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
+         return a.is(b.getItem()) && (a.isEmpty() && b.isEmpty() || Objects.equals(a.components, b.components));
+     }
+ 
++    // Cartridge start - Refresh equal slot copies
++    public boolean cartridge$sharesComponents(final ItemStack other) {
++        return this.components.cartridge$sharesPatch(other.components);
++    }
++    // Cartridge end - Refresh equal slot copies
++
+     public static boolean matchesIgnoringComponents(final ItemStack a, final ItemStack b, final Predicate<DataComponentType<?>> ignoredPredicate) {
+         if (a == b) {
+             return true;
