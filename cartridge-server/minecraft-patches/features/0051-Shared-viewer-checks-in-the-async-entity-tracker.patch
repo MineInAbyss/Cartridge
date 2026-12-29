@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Tue, 29 Dec 2026 16:12:28 +0100
+Subject: [PATCH] Shared viewer checks in the async entity tracker
+
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index bba0725b284d27b547d7ec0d694cec24efc58cde..dfe4d365e1fc065a425dcaa9b98f29a529ee46af 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1268,6 +1268,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         // Cartridge start - Async entity tracker, the off main answer for the offMainClasses set it was computed with
+         public @Nullable Set<String> cartridge$offMainClasses;
+         public boolean cartridge$offMain;
++        // The size of seenBy when it held exactly the players of the last checked chunk list, or -1
++        private int cartridge$allSeenSize = -1;
+         // Cartridge end - Async entity tracker
+ 
+         // Paper start - optimise entity tracker
+@@ -1293,6 +1295,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk lastTrackedChunk = this.lastTrackedChunk;
+             this.lastChunkUpdate = currChunkUpdate;
+             this.lastTrackedChunk = chunk;
++            this.cartridge$allSeenSize = -1; // Cartridge - Async entity tracker
+ 
+             final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
+ 
+@@ -1313,7 +1316,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         }
+ 
+         // Cartridge start - Async entity tracker
+-        public final com.mineinabyss.cartridge.tracker.AsyncTracker.@Nullable Changes cartridge$collectChanges(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.@Nullable TrackedChunk chunk, final boolean checkVisibility) {
++        public final com.mineinabyss.cartridge.tracker.AsyncTracker.@Nullable Changes cartridge$collectChanges(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.@Nullable TrackedChunk chunk, final boolean checkVisibility, final com.mineinabyss.cartridge.tracker.Viewers.Cache viewersCache) {
+             com.mineinabyss.cartridge.tracker.AsyncTracker.Changes changes = null;
+             final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> players = chunk == null ? null : chunk.getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE);
+             if (players == null) {
+@@ -1329,25 +1332,38 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             final long currChunkUpdate = chunk.getUpdateCount();
+             final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk lastTrackedChunk = this.lastTrackedChunk;
+             // A new tracker, a changed chunk or a changed player list is never skipped, so spawns, joins and teleports are checked at once
+-            if (!checkVisibility && lastChunkUpdate == currChunkUpdate && lastTrackedChunk == chunk) {
++            final boolean sameList = lastChunkUpdate == currChunkUpdate && lastTrackedChunk == chunk;
++            if (!checkVisibility && sameList) {
+                 return null;
+             }
+             this.lastChunkUpdate = currChunkUpdate;
+             this.lastTrackedChunk = chunk;
+ 
++            final com.mineinabyss.cartridge.tracker.Viewers viewers = viewersCache.get(chunk, players, this.entity);
++            final int entityRange = viewers == null ? 0 : this.getEffectiveRange();
++            final boolean allSeen = sameList && this.cartridge$allSeenSize == this.seenBy.size();
++            int candidates = 0;
++            int seenCandidates = 0;
+             final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
+             for (int i = 0, len = players.size(); i < len; ++i) {
+                 final ServerPlayer player = playersRaw[i];
+                 if (player == this.entity) {
+                     continue;
+                 }
+-                final boolean visible = this.isVisibleTo(player);
+-                if (visible != this.seenBy.contains(player.connection)) {
++                final boolean visible = viewers == null ? this.isVisibleTo(player) : viewers.canSee(i, this.entity, entityRange);
++                final boolean seen = allSeen || this.seenBy.contains(player.connection);
++                ++candidates;
++                if (seen) {
++                    ++seenCandidates;
++                }
++                if (visible != seen) {
+                     changes = com.mineinabyss.cartridge.tracker.AsyncTracker.Changes.visibilityChanged(changes, this, player, visible);
+                 }
+             }
+ 
+-            if (lastChunkUpdate != currChunkUpdate || lastTrackedChunk != chunk) {
++            this.cartridge$allSeenSize = seenCandidates == candidates && this.seenBy.size() == candidates ? candidates : -1;
++
++            if (!sameList && this.seenBy.size() != seenCandidates) {
+                 for (final ServerPlayerConnection conn : this.seenBy) {
+                     final ServerPlayer player = conn.getPlayer();
+                     if (!players.contains(player)) {
+@@ -1455,6 +1471,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         public void removePlayer(final ServerPlayer player) {
+             org.spigotmc.AsyncCatcher.catchOp("player tracker clear"); // Spigot
+             if (this.seenBy.remove(player.connection)) {
++                this.cartridge$allSeenSize = -1; // Cartridge - Async entity tracker
+                 this.serverEntity.removePairing(player);
+                 if (this.seenBy.isEmpty()) {
+                     ChunkMap.this.level.debugSynchronizers().dropEntity(this.entity);
+@@ -1468,6 +1485,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 boolean visibleToPlayer = this.isVisibleTo(player); // Cartridge - Async entity tracker
+                 if (visibleToPlayer) {
+                     if (this.seenBy.add(player.connection)) {
++                        this.cartridge$allSeenSize = -1; // Cartridge - Async entity tracker
+                         // Paper start - entity tracking events
+                         if (io.papermc.paper.event.player.PlayerTrackEntityEvent.getHandlerList().getRegisteredListeners().length == 0 || new io.papermc.paper.event.player.PlayerTrackEntityEvent(player.getBukkitEntity(), this.entity.getBukkitEntity()).callEvent()) {
+                         this.serverEntity.addPairing(player);

@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Tue, 29 Dec 2026 16:12:28 +0100
+Subject: [PATCH] Batch tracker sends
+
+
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index cc0b68baf6d49979820ceb6bee341c73cd6dbd10..7c4fd15209906d47ec949eefd22cfedbfca62fdc 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -524,6 +524,41 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         }
+     }
+ 
++    // Cartridge start - Batch tracker sends
++    /**
++     * Sends the packets as one task on the event loop, or returns false without sending any when one of them has to go through the queue
++     */
++    public boolean cartridge$sendAll(final java.util.List<Packet<?>> packets, final boolean flush) {
++        if (this.getClass() != Connection.class || !this.isConnected() || !this.pendingActions.isEmpty()) {
++            return false;
++        }
++        for (final Packet<?> packet : packets) {
++            if (!packet.isReady() || (packet.getExtraPackets() != null && !packet.getExtraPackets().isEmpty())) {
++                return false;
++            }
++        }
++
++        final net.minecraft.server.level.ServerPlayer player = this.getPlayer();
++        for (final Packet<?> packet : packets) {
++            packet.onPacketDispatch(player);
++        }
++        this.sentPackets += packets.size();
++
++        final Runnable task = () -> {
++            final int last = packets.size() - 1;
++            for (int i = 0; i <= last; ++i) {
++                this.doSendPacket(packets.get(i), null, flush && i == last);
++            }
++        };
++        if (!flush && com.mineinabyss.cartridge.config.CartridgeGlobalConfig.get().performance.lazyPacketSends && this.channel.eventLoop() instanceof io.netty.util.concurrent.SingleThreadEventExecutor executor) {
++            executor.lazyExecute(task);
++        } else {
++            this.channel.eventLoop().execute(task);
++        }
++        return true;
++    }
++    // Cartridge end - Batch tracker sends
++
+     private void doSendPacket(final Packet<?> packet, final @Nullable ChannelFutureListener listener, final boolean flush) {
+         // Paper start - Optimize network
+         final net.minecraft.server.level.ServerPlayer player = this.getPlayer();
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index dfe4d365e1fc065a425dcaa9b98f29a529ee46af..8d6fd1417828dd8ccdcef6733f2eeb1c6a00659b 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1378,6 +1378,12 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             this.lastChunkUpdate = -1L;
+             this.lastTrackedChunk = null;
+         }
++
++        private void cartridge$sendToViewer(final com.mineinabyss.cartridge.tracker.@Nullable SendBatch batch, final ServerPlayerConnection connection, final Packet<? super ClientGamePacketListener> packet) {
++            if (batch == null || !batch.add(connection, packet)) {
++                connection.send(packet);
++            }
++        }
+         // Cartridge end - Async entity tracker
+ 
+         @Override
+@@ -1440,8 +1446,9 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+         @Override
+         public void sendToTrackingPlayers(final Packet<? super ClientGamePacketListener> packet) {
++            final com.mineinabyss.cartridge.tracker.SendBatch batch = com.mineinabyss.cartridge.tracker.AsyncTracker.currentBatch(); // Cartridge - Batch tracker sends
+             for (ServerPlayerConnection connection : this.seenBy) {
+-                connection.send(packet);
++                this.cartridge$sendToViewer(batch, connection, packet); // Cartridge - Batch tracker sends
+             }
+         }
+ 
+@@ -1455,9 +1462,10 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+         @Override
+         public void sendToTrackingPlayersFiltered(final Packet<? super ClientGamePacketListener> packet, final Predicate<ServerPlayer> targetPredicate) {
++            final com.mineinabyss.cartridge.tracker.SendBatch batch = com.mineinabyss.cartridge.tracker.AsyncTracker.currentBatch(); // Cartridge - Batch tracker sends
+             for (ServerPlayerConnection connection : this.seenBy) {
+                 if (targetPredicate.test(connection.getPlayer())) {
+-                    connection.send(packet);
++                    this.cartridge$sendToViewer(batch, connection, packet); // Cartridge - Batch tracker sends
+                 }
+             }
+         }
+diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+index 098301b1ae8ac63281405890bf0dec4ee3f0c4b9..57a2c0251c2d718eef9b89bf05de63efe9368ddc 100644
+--- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+@@ -335,6 +335,14 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+         }
+     }
+ 
++    // Cartridge start - Batch tracker sends
++    public void cartridge$sendAll(final java.util.List<Packet<?>> packets) {
++        if (!this.connection.cartridge$sendAll(packets, !this.suspendFlushingOnServerThread)) {
++            packets.forEach(this::send);
++        }
++    }
++    // Cartridge end - Batch tracker sends
++
+     @Deprecated // Paper - kick event causes TODO check on update: ensure all call to this are from the configuration phase
+     public void disconnect(final Component reason) {
+         // Paper start - kick event causes

@@ -445,6 +445,7 @@ public final class CartridgeGlobalConfig {
         public final int minEntities;
         public final boolean mainThreadWorks;
         public final boolean staggerVisibility;
+        public final boolean batchSends;
         public final Set<String> offMainClasses;
 
         private AsyncEntityTracker(final @Nullable ConfigurationSection section) {
@@ -453,6 +454,7 @@ public final class CartridgeGlobalConfig {
             this.minEntities = section == null ? 64 : Math.max(0, section.getInt("minEntities", 64));
             this.mainThreadWorks = section != null && section.getBoolean("mainThreadWorks", false);
             this.staggerVisibility = section != null && section.getBoolean("staggerVisibility", false);
+            this.batchSends = section != null && section.getBoolean("batchSends", false);
             this.offMainClasses = section == null ? Set.of() : Set.copyOf(section.getStringList("offMainClasses"));
         }
 
@@ -473,6 +475,8 @@ public final class CartridgeGlobalConfig {
             section.setComments("mainThreadWorks", List.of("The main thread takes entity batches alongside the workers instead of waiting for them", "Entities it takes send their attribute changes right away instead of after the pass"));
             section.set("staggerVisibility", this.staggerVisibility);
             section.setComments("staggerVisibility", List.of("Each entity checks which players can see it every second tick, half of the entities per tick, instead of every tick", "An entity can appear or disappear one tick late at the edge of its tracking range or after its chunk is sent", "New entities and entities whose chunk gained or lost a nearby player are still checked at once, and movement and data packets are sent every tick"));
+            section.set("batchSends", this.batchSends);
+            section.setComments("batchSends", List.of("Each tracker thread collects its packets per player and hands them to the player's network thread in one go at the end of the pass instead of one by one", "The packets about one entity keep their order"));
             section.set("offMainClasses", List.copyOf(this.offMainClasses));
             section.setComments("offMainClasses", List.of("Plugin entity classes, by exact class name, that are tracked on the workers like vanilla ones", "Only list classes whose overrides of vanilla entity methods are safe to call from another thread, such as ModelEngine's HitboxEntityImpl"));
         }

@@ -46,12 +46,28 @@ public final class AsyncTracker {
     private static final long SPIN_NANOS = TimeUnit.MICROSECONDS.toNanos(50);
 
     private static @Nullable Workers workers;
+    private static @Nullable MainBatch mainBatch;
 
     private AsyncTracker() {
     }
 
     public static boolean isWorkerThread() {
         return Thread.currentThread() instanceof WorkerThread;
+    }
+
+    /**
+     * Returns null when the current thread is not working on a tracker pass that batches its packets
+     */
+    public static @Nullable SendBatch currentBatch() {
+        final Thread thread = Thread.currentThread();
+        if (thread instanceof final WorkerThread worker) {
+            return worker.batch;
+        }
+        final MainBatch batch = mainBatch;
+        return batch != null && batch.thread == thread ? batch.packets : null;
+    }
+
+    private record MainBatch(Thread thread, SendBatch packets) {
     }
 
     /**
@@ -142,6 +158,7 @@ public final class AsyncTracker {
         private final Workers owner;
         private final int index;
         private volatile boolean parked;
+        private @Nullable SendBatch batch;
 
         private WorkerThread(final Workers owner, final int index) {
             super("Cartridge Async Entity Tracker #" + (index + 1));
@@ -170,10 +187,13 @@ public final class AsyncTracker {
                         this.owner.threads[i].wake();
                     }
                 }
+                this.batch = pass.batchSends ? new SendBatch() : null;
                 try {
-                    pass.work();
+                    pass.work(this.batch);
                 } catch (final Throwable t) {
                     LOGGER.error("Async entity tracker worker failed outside a batch", t);
+                } finally {
+                    this.batch = null;
                 }
             }
         }
@@ -249,6 +269,8 @@ public final class AsyncTracker {
         private final AtomicReference<@Nullable Throwable> firstFailure = new AtomicReference<>();
         // -1 checks every entity, otherwise the entity id parity whose visibility check is skipped this tick
         private final int skippedParity;
+        private final boolean batchSends;
+        private final Viewers.Cache viewers;
 
         private Pass(final ServerLevel level, final Entity[] entities, final int size) {
             this.level = level;
@@ -258,6 +280,8 @@ public final class AsyncTracker {
             this.failed = new boolean[size];
             this.changes = new Changes[size];
             this.skippedParity = CartridgeGlobalConfig.get().performance.asyncEntityTracker.staggerVisibility ? MinecraftServer.currentTick & 1 : -1;
+            this.batchSends = CartridgeGlobalConfig.get().performance.asyncEntityTracker.batchSends;
+            this.viewers = new Viewers.Cache(level);
         }
 
         private void run(final Workers pool, final boolean mainThreadWorks) {
@@ -266,7 +290,7 @@ public final class AsyncTracker {
             this.threadsNeeded = Math.min(pool.threads.length, (this.size + BATCH_SIZE - 1) / BATCH_SIZE);
             pool.publish(this);
             if (mainThreadWorks) {
-                this.work();
+                this.workOnMain();
             }
 
             // Apart from its own batches, the main thread must not send packets while workers run, see Connection#send
@@ -317,7 +341,36 @@ public final class AsyncTracker {
             }
         }
 
-        private void work() {
+        private void workOnMain() {
+            final SendBatch batch = this.batchSends ? new SendBatch() : null;
+            mainBatch = batch == null ? null : new MainBatch(Thread.currentThread(), batch);
+            try {
+                this.work(batch);
+            } finally {
+                mainBatch = null;
+            }
+        }
+
+        // Entities only count as done once their packets are handed over, the main thread sends its own packets for them right after
+        private void work(final @Nullable SendBatch batch) {
+            int processed = 0;
+            try {
+                processed = this.trackBatches();
+            } finally {
+                if (batch != null) {
+                    batch.flush(t -> this.firstFailure.compareAndSet(null, t));
+                }
+                if (processed != 0 && this.done.addAndGet(processed) == this.size) {
+                    final Thread waiter = this.waiter;
+                    if (waiter != null) {
+                        LockSupport.unpark(waiter);
+                    }
+                }
+            }
+        }
+
+        private int trackBatches() {
+            int processed = 0;
             int start;
             while ((start = this.cursor.getAndAdd(BATCH_SIZE)) < this.size) {
                 final int end = Math.min(this.size, start + BATCH_SIZE);
@@ -342,15 +395,10 @@ public final class AsyncTracker {
                     if (!this.workerFailure.compareAndSet(null, t)) {
                         this.workerFailure.get().addSuppressed(t);
                     }
-                } finally {
-                    if (this.done.addAndGet(end - start) == this.size) {
-                        final Thread waiter = this.waiter;
-                        if (waiter != null) {
-                            LockSupport.unpark(waiter);
-                        }
-                    }
                 }
+                processed += end - start;
             }
+            return processed;
         }
 
         private @Nullable Changes track(final Entity entity) {
@@ -360,7 +408,7 @@ public final class AsyncTracker {
             }
 
             final ChunkData chunkData = entity.moonrise$getChunkData();
-            Changes changes = tracker.cartridge$collectChanges(chunkData == null ? null : chunkData.nearbyPlayers, (entity.getId() & 1) != this.skippedParity);
+            Changes changes = tracker.cartridge$collectChanges(chunkData == null ? null : chunkData.nearbyPlayers, (entity.getId() & 1) != this.skippedParity, this.viewers);
             final int expectedViewers = tracker.seenBy.size() + (changes == null ? 0 : changes.seenByDelta);
             if (expectedViewers > 0 || isEntityTicking(entity)) {
                 final int deferred = tracker.serverEntity.sendChanges(true);

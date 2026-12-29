@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Boy0000 <sivertpaulsen2@gmail.com>
+Date: Tue, 29 Dec 2026 14:28:50 +0100
+Subject: [PATCH] Shared viewer checks in the async entity tracker
+
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
+index fdba9c82ce04b84909e6aeff9a48948229ec110f..f8e119b1b0e4e20d7d0c32175a5c1d348367f353 100644
+--- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
++++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
+@@ -2061,6 +2061,12 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+         this.invertedVisibilityEntities.remove(entity.getUUID());
+     }
+ 
++    // Cartridge start - Async entity tracker
++    public boolean cartridge$hidesNobody() {
++        return this.invertedVisibilityEntities.isEmpty();
++    }
++    // Cartridge end - Async entity tracker
++
+     @Override
+     public boolean canSee(Player player) {
+         return this.canSee((org.bukkit.entity.Entity) player);
