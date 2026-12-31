@@ -28,12 +28,12 @@ public final class SentSectionBytes {
     private byte @Nullable [] bytes;
     private Stamp @Nullable [] stamps;
 
-    public static byte[] encode(final LevelChunk chunk) {
+    public static byte[] encode(final LevelChunk chunk, final LevelChunkSection[] sections) {
         final int tick = MinecraftServer.currentTick;
         dropExpired(tick);
 
         final SentSectionBytes last = chunk.cartridge$sentSections;
-        final byte[] kept = last == null ? null : last.bytesFor(chunk.getSections());
+        final byte[] kept = last == null ? null : last.bytesFor(sections);
         if (kept != null) {
             return kept;
         }
@@ -43,8 +43,8 @@ public final class SentSectionBytes {
         chunk.cartridge$sentSections = next;
         // The first player's bytes are not kept, most chunks are sent to nobody else
         return last == null || last.isExpired(tick)
-            ? ClientboundLevelChunkPacketData.cartridge$writeSectionsWithoutSizePass(chunk.getSections())
-            : next.keep(chunk.getSections());
+            ? ClientboundLevelChunkPacketData.cartridge$writeSectionsWithoutSizePass(sections)
+            : next.keep(sections);
     }
 
     SentSectionBytes(final int createdTick) {

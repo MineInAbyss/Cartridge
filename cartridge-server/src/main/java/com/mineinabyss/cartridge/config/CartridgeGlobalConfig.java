@@ -31,6 +31,7 @@ public final class CartridgeGlobalConfig {
     public final DoubleDoors doubleDoors;
     public final Combat combat;
     public final Gameplay gameplay;
+    public final StripLighting stripLighting;
     public final Performance performance;
 
     private CartridgeGlobalConfig(final ConfigurationSection config) {
@@ -38,6 +39,7 @@ public final class CartridgeGlobalConfig {
         this.doubleDoors = new DoubleDoors(config.getConfigurationSection("doubleDoors"));
         this.combat = new Combat(config.getConfigurationSection("combat"));
         this.gameplay = new Gameplay(config.getConfigurationSection("gameplay"));
+        this.stripLighting = StripLighting.read(config.getConfigurationSection("stripLighting"));
         this.performance = new Performance(config.getConfigurationSection("performance"));
     }
 
@@ -77,6 +79,15 @@ public final class CartridgeGlobalConfig {
         RandomTickOverrides.apply(loaded.performance.noRandomTickBlocks);
     }
 
+    public static void set(final String key, final Object value) throws IOException, InvalidConfigurationException {
+        if (file == null) throw new IllegalStateException("Cartridge global config is not initialized");
+        final YamlConfiguration config = new YamlConfiguration();
+        config.loadFromString(Files.readString(file));
+        config.set(key, value);
+        Files.writeString(file, config.saveToString());
+        reload();
+    }
+
     private static void warnUnknownKeys(final YamlConfiguration config) {
         final YamlConfiguration defaults = new CartridgeGlobalConfig(new YamlConfiguration()).toYaml();
         final Set<String> known = defaults.getKeys(true);
@@ -107,6 +118,11 @@ public final class CartridgeGlobalConfig {
         this.combat.write(config.createSection("combat"));
         this.gameplay.write(config.createSection("gameplay"));
         config.setComments("gameplay", List.of("Vanilla content that is turned off, a missing key counts as its default"));
+        this.stripLighting.write(config.createSection("stripLighting"));
+        config.setComments("stripLighting", List.of(
+            "Sky light in worlds where strips along the x axis are stacked sections of one deep hole",
+            "Needs a map of the world, made with /cartridge light scan and made again after big changes to it"
+        ));
         this.performance.write(config.createSection("performance"));
         config.setComments("performance", List.of("Changes to vanilla behaviour for performance, all off by default"));
         return config;
@@ -242,6 +258,45 @@ public final class CartridgeGlobalConfig {
             section.setComments("disableEnchantingTable", List.of("Using an enchanting table does nothing, plugins can still open its menu"));
             section.set("disableWitherSummoning", this.disableWitherSummoning);
             section.setComments("disableWitherSummoning", List.of("Building a wither does not spawn it, spawn eggs, commands and plugins still do"));
+        }
+    }
+
+    public record StripLighting(boolean enabled, List<String> worlds, int shadowLight, int fadeBlocks, boolean clientRoof, int stripWidth, int stripHeight, int firstStrip, int lastStrip) {
+        private static final int MIN_FADE_BLOCKS = 16;
+
+        private static StripLighting read(final @Nullable ConfigurationSection section) {
+            final ConfigurationSection config = section == null ? new YamlConfiguration() : section;
+            final int firstStrip = config.getInt("firstStrip", 0);
+            return new StripLighting(
+                config.getBoolean("enabled", false),
+                config.isList("worlds") ? List.copyOf(config.getStringList("worlds")) : List.of("world"),
+                Math.clamp(config.getInt("shadowLight", 0), 0, 15),
+                Math.max(MIN_FADE_BLOCKS, config.getInt("fadeBlocks", 240)),
+                config.getBoolean("clientRoof", true),
+                Math.max(16, config.getInt("stripWidth", 16384)),
+                Math.max(1, config.getInt("stripHeight", 480)),
+                firstStrip,
+                Math.max(firstStrip, config.getInt("lastStrip", 19))
+            );
+        }
+
+        private void write(final ConfigurationSection section) {
+            section.set("enabled", this.enabled);
+            section.setComments("enabled", List.of("Strips cast shadows on the ones below, which fade back to full daylight further down", "Change it live with /cartridge light on and off"));
+            section.set("worlds", this.worlds);
+            section.set("shadowLight", this.shadowLight);
+            section.setComments("shadowLight", List.of("Sky light of open air in full shadow, 0 to 15"));
+            section.set("fadeBlocks", this.fadeBlocks);
+            section.setComments("fadeBlocks", List.of("Blocks the fade takes to get from shadowLight at the top of a strip back to 15"));
+            section.set("clientRoof", this.clientRoof);
+            section.setComments("clientRoof", List.of("Tells clients which columns are shaded, without it their light flashes around changed blocks until the server corrects it"));
+            section.set("stripWidth", this.stripWidth);
+            section.setComments("stripWidth", List.of("Blocks between a strip and the one below it on the x axis, strip 0 is centered on x 0"));
+            section.set("stripHeight", this.stripHeight);
+            section.setComments("stripHeight", List.of("Blocks of depth each strip adds, the rest of the world height overlaps with the strip above"));
+            section.set("firstStrip", this.firstStrip);
+            section.setComments("firstStrip", List.of("The strip with the real sky, strips outside firstStrip to lastStrip keep normal light"));
+            section.set("lastStrip", this.lastStrip);
         }
     }
 

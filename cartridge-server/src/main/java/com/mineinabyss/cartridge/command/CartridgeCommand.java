@@ -54,7 +54,7 @@ public final class CartridgeCommand {
 
     public static LiteralCommandNode<CommandSourceStack> create() {
         return Commands.literal("cartridge")
-            .requires(source -> source.getSender().hasPermission(RELOAD_PERMISSION) || source.getSender().hasPermission(REGION_PERMISSION) || source.getSender().hasPermission(BiomeCommand.PERMISSION))
+            .requires(source -> source.getSender().hasPermission(RELOAD_PERMISSION) || source.getSender().hasPermission(REGION_PERMISSION) || source.getSender().hasPermission(BiomeCommand.PERMISSION) || source.getSender().hasPermission(LightCommand.PERMISSION))
             .then(Commands.literal("reload")
                 .requires(source -> source.getSender().hasPermission(RELOAD_PERMISSION))
                 .executes(CartridgeCommand::reloadConfig))
@@ -72,12 +72,14 @@ public final class CartridgeCommand {
                                 .suggests((context, builder) -> suggest(builder, List.of("allow", "deny", "unset")))
                                 .executes(CartridgeCommand::setFlag))))))
             .then(BiomeCommand.create())
+            .then(LightCommand.create())
             .build();
     }
 
     private static int reloadConfig(final CommandContext<CommandSourceStack> context) {
         final CommandSender sender = context.getSource().getSender();
         final CartridgeGlobalConfig.Gameplay previous = CartridgeGlobalConfig.get().gameplay;
+        final CartridgeGlobalConfig.StripLighting previousLight = CartridgeGlobalConfig.get().stripLighting;
         try {
             CartridgeGlobalConfig.reload();
         } catch (final Exception e) {
@@ -90,6 +92,7 @@ public final class CartridgeCommand {
         if (!previous.disabledRecipes.equals(current.disabledRecipes) || previous.disableVanillaAdvancements != current.disableVanillaAdvancements) {
             sender.sendMessage(text("The disabledRecipes or disableVanillaAdvancements change needs a restart or /minecraft:reload", YELLOW));
         }
+        if (!previousLight.equals(CartridgeGlobalConfig.get().stripLighting)) LightCommand.apply(sender);
         return Command.SINGLE_SUCCESS;
     }
 

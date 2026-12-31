@@ -50,7 +50,7 @@ class SentSectionBytesTest {
     }
 
     private byte[] encode() {
-        final byte[] bytes = SentSectionBytes.encode(this.chunk);
+        final byte[] bytes = SentSectionBytes.encode(this.chunk, this.sections);
         assertArrayEquals(this.fresh(), bytes);
         return bytes;
     }
